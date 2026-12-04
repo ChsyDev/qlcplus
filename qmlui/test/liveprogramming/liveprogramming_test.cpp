@@ -5,6 +5,7 @@
 #include "scene.h"
 #include "genericfader.h"
 #include "universe.h"
+#include "grandmaster.h"
 #include "fixture.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
@@ -63,7 +64,8 @@ private slots:
     }
     void releaseFollowsCurrentUnderlyingTarget()
     {
-        Universe universe(0);
+        GrandMaster grandMaster;
+        Universe universe(0, &grandMaster);
         GenericFader fader;
         universe.write(0, 0, true); universe.write(7, 0, true);
         fader.returnMovementToPlayback({{0, 7, 1.0, 0.0, 1.0}}, 100);

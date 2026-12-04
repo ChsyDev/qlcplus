@@ -158,6 +158,7 @@ bool VCWidget::copyFrom(const VCWidget* widget)
     }
 
     m_page = widget->m_page;
+    setProperty("LiveRecipeId", widget->property("LiveRecipeId"));
 
     return true;
 }

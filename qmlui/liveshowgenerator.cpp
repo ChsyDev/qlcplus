@@ -416,6 +416,14 @@ void LiveShowGenerator::buildConsole(const QList<Function *> &functions)
     if (!frame) return;
     frame->setCaption(title);
     frame->setGeometry(QRectF(10, 10, 1100, 850));
+    auto stop = qobject_cast<VCButton *>(frame->addWidget(nullptr, "Button", QPoint(860, 0)));
+    if (stop)
+    {
+        stop->setCaption(tr("Stop this show"));
+        stop->setGeometry(QRectF(860, 0, 200, 28));
+        stop->setProperty("LiveRecipeId", m_recipe.value("id"));
+        stop->setActionType(VCButton::StopRecipe);
+    }
     int index = 0;
     QList<quint32> movements;
     for (Function *function : functions)
@@ -433,6 +441,7 @@ void LiveShowGenerator::buildConsole(const QList<Function *> &functions)
     }
     const int top = 50 + ((index + 5) / 6) * 65;
     frame->setGeometry(QRectF(10, 10, 1100, qMax(850, top + 330)));
+    if (stop) stop->setGeometry(QRectF(530, top + 240, 160, 50));
     auto pad = qobject_cast<VCXYPad *>(frame->addWidget(nullptr, "XYPad", QPoint(10, top)));
     if (pad)
     {

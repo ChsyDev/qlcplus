@@ -182,6 +182,22 @@ Rectangle
                     onClicked: if (checked && widgetRef) widgetRef.actionType = VCButton.StopAll
                 }
 
+                RobotoText
+                {
+                    height: gridItemsHeight
+                    Layout.fillWidth: true
+                    label: qsTr("Stop this generated show")
+                    visible: widgetRef ? widgetRef.actionType === VCButton.StopRecipe : false
+                }
+                CustomCheckBox
+                {
+                    implicitWidth: UISettings.iconSizeMedium
+                    implicitHeight: implicitWidth
+                    ButtonGroup.group: pressBehaviourGroup
+                    visible: widgetRef ? widgetRef.actionType === VCButton.StopRecipe : false
+                    checked: visible
+                }
+
               } // GridLayout
         } // SectionBox
 

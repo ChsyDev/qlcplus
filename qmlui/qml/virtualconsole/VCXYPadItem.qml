@@ -99,7 +99,11 @@ VCWidgetItem
             floorSize = xyPadObj.floorSize
     }
 
-    onVisibleChanged: refreshFloorSize()
+    onVisibleChanged:
+    {
+        refreshFloorSize()
+        if (!visible) { stopKeyboard(); if (xyPadObj) xyPadObj.releaseKeyboard() }
+    }
     onFloorControlChanged: refreshFloorSize()
     property real floorHeightMax: xyPadObj ? xyPadObj.floorHeightMax : 20
     property real floorHeightStep: xyPadObj ? xyPadObj.floorHeightStep : 0.5

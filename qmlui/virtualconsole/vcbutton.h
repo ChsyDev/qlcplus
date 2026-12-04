@@ -179,7 +179,7 @@ public:
      * Blackout: Toggle blackout on/off.
      * StopAll: Stop all functions (panic button).
      */
-    enum ButtonAction { Toggle, Flash, Blackout, StopAll };
+    enum ButtonAction { Toggle, Flash, Blackout, StopAll, StopRecipe };
     Q_ENUM(ButtonAction)
 
     ButtonAction actionType() const;

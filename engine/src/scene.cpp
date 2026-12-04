@@ -936,18 +936,22 @@ void Scene::resolvePanTargets(QList<SceneValue> &values, const QList<Universe *>
             continue;
         resolved.insert(key);
         int fineIndex = -1;
+        bool requiresFine = false;
         // Fixture-mode mapping handles non-adjacent fine channels and heads.
         for (int head = 0; head < fixture->heads(); ++head)
         {
             if (fixture->channelNumber(QLCChannel::Pan, QLCChannel::MSB, head) != values[i].channel)
                 continue;
             const quint32 fine = fixture->channelNumber(QLCChannel::Pan, QLCChannel::LSB, head);
-            if (fine != QLCChannel::invalid())
+            requiresFine = fine != QLCChannel::invalid();
+            if (requiresFine)
                 for (int j = 0; j < values.size(); ++j)
                     if (values[j].fxi == fixture->id() && values[j].channel == fine)
                         fineIndex = j;
             break;
         }
+        if (requiresFine && fineIndex < 0)
+            continue; // partial 16-bit scenes must preserve their original bytes
         auto read = [&](quint32 ch) -> int
         {
             const quint32 address = fixture->channelAddress(ch);

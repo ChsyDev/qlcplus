@@ -132,6 +132,7 @@ Rectangle
             SplitView.fillWidth: true
             CheckBox
             {
+                id: nearestPanToggle
                 text: qsTr("Nearest equivalent pan on recall (preserve tilt)")
                 checked: sceneEditor ? sceneEditor.nearestPan : false
                 onToggled: if (sceneEditor) sceneEditor.nearestPan = checked
@@ -252,8 +253,8 @@ Rectangle
             {
                 id: sfxList
                 width: seContainer.width
-                height: seContainer.height - UISettings.iconSizeMedium - speedSection.height
-                y: toolbar.height
+                height: seContainer.height - UISettings.iconSizeMedium - speedSection.height - nearestPanToggle.height
+                y: toolbar.height + nearestPanToggle.height
                 boundsBehavior: Flickable.StopAtBounds
                 model: sceneEditor ? sceneEditor.componentList : null
                 delegate:

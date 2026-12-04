@@ -298,6 +298,7 @@ int VCXYPad::recordKeyboardPosition(QString name)
     const QList<SceneValue> values = m_movementSource->values();
     if (values.isEmpty())
         return -1;
+    TardisGroup undoGroup;
     Scene *scene = new Scene(m_doc);
     scene->setName(name.trimmed().isEmpty() ? tr("Live position") : name.trimmed().replace('/', '-'));
     for (const SceneValue &value : values)
@@ -307,6 +308,8 @@ int VCXYPad::recordKeyboardPosition(QString name)
         delete scene;
         return -1;
     }
+    Tardis::instance()->enqueueAction(Tardis::FunctionCreate, scene->id(), QVariant(),
+        Tardis::instance()->actionToByteArray(Tardis::FunctionCreate, scene->id()));
     const int preset = addFunctionPreset(scene->id());
     m_doc->setModified();
     return preset;
@@ -1982,7 +1985,7 @@ void VCXYPad::slotUniverseWritten(quint32 idx, const QByteArray &universeData)
 void VCXYPad::setDisabled(bool disable)
 {
     if (disable)
-        releaseKeyboard();
+        invalidateKeyboard();
     // a disabled pad (e.g. inside a disabled frame) must not keep
     // transmitting the values held by its faders
     for (QSharedPointer<GenericFader> fader : m_fadersMap)
@@ -2646,6 +2649,8 @@ bool VCXYPad::loadXML(QXmlStreamReader &root)
     setCurrentPosition(currPos);
     if (hasFloorPos)
         setFloorPosition(floorPos);
+    m_outputArmed = false;
+    m_positionChanged = false;
     emit presetsListChanged();
 
     return true;
