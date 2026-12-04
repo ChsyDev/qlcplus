@@ -16,6 +16,8 @@ Rectangle {
         if (movement.checked) families.push("movement")
         if (colour.checked) families.push("colour")
         if (intensity.checked) families.push("intensity")
+        if (gobo.checked) families.push("gobo")
+        if (shutter.checked) families.push("shutter")
         return {id: recipeName.text, groups: selectedGroups, families: families,
                 bpm: bpm.value, fade: fade.value, intensity: ceiling.value,
                 panLow: panLow.value / 100, panHigh: panHigh.value / 100,
@@ -55,6 +57,8 @@ Rectangle {
                             movement.checked = r.families.indexOf("movement") >= 0
                             colour.checked = r.families.indexOf("colour") >= 0
                             intensity.checked = r.families.indexOf("intensity") >= 0
+                            gobo.checked = r.families.indexOf("gobo") >= 0
+                            shutter.checked = r.families.indexOf("shutter") >= 0
                             root.invalidate()
                         }
                     }
@@ -88,6 +92,10 @@ Rectangle {
                         CheckBox { id: movement; text: qsTr("Movement"); checked: true; onToggled: root.invalidate() }
                         CheckBox { id: colour; text: qsTr("Colour"); checked: true; onToggled: root.invalidate() }
                         CheckBox { id: intensity; text: qsTr("Intensity"); checked: true; onToggled: root.invalidate() }
+                    }
+                    RowLayout {
+                        CheckBox { id: gobo; text: qsTr("Static gobos"); onToggled: root.invalidate() }
+                        CheckBox { id: shutter; text: qsTr("Shutter / strobe controls"); onToggled: root.invalidate() }
                     }
                     GridLayout {
                         columns: 2

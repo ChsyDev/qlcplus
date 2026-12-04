@@ -198,6 +198,7 @@ private:
     QPointF m_horizontalRange;
     QPointF m_verticalRange;
     bool m_positionChanged;
+    bool m_outputArmed = false; // runtime only: loading never starts movement
 
     bool m_floorControl;
     QVector3D m_floorPosition;

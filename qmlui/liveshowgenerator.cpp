@@ -12,6 +12,7 @@
 #include "fixture.h"
 #include "fixturegroup.h"
 #include "qlcchannel.h"
+#include "qlccapability.h"
 #include "qlcfixturemode.h"
 #include "qlcpalette.h"
 #include "scene.h"
@@ -124,6 +125,8 @@ bool LiveShowGenerator::preview(QVariantMap recipe)
         colors.append(color);
     }
     if (colors.isEmpty() || colors.size() > 16) return fail(tr("Choose 1–16 palette colours."));
+    if (qCeil(panLow * 255) > qFloor(panHigh * 255) || qCeil(tiltLow * 255) > qFloor(tiltHigh * 255))
+        return fail(tr("Movement ranges must contain at least one full DMX step."));
 
     QMap<QString, Function *> previous;
     for (Function *function : m_doc->functions())
@@ -176,6 +179,37 @@ bool LiveShowGenerator::preview(QVariantMap recipe)
         const QList<GroupHead> heads = group->headList();
         if (heads.isEmpty()) continue;
         QList<quint32> fixtures = group->fixtureList();
+        if (families.contains("gobo") || families.contains("shutter"))
+        {
+            for (quint32 id : fixtures)
+            {
+                Fixture *fixture = m_doc->fixture(id);
+                if (!fixture) continue;
+                for (quint32 ch = 0; ch < fixture->channels(); ++ch)
+                {
+                    const QLCChannel *channel = fixture->channel(ch);
+                    if (!channel || channel->controlByte() != QLCChannel::MSB) continue;
+                    int count = 0;
+                    for (const QLCCapability *capability : channel->capabilities())
+                    {
+                        const bool gobo = families.contains("gobo") && channel->group() == QLCChannel::Gobo && capability->preset() == QLCCapability::GoboMacro;
+                        const bool shutter = families.contains("shutter") && channel->group() == QLCChannel::Shutter &&
+                            (capability->preset() == QLCCapability::ShutterOpen || capability->preset() == QLCCapability::StrobeSlowToFast || capability->preset() == QLCCapability::StrobeFastToSlow);
+                        if (!gobo && !shutter) continue;
+                        auto scene = new Scene(m_doc);
+                        scene->setName(fixture->name() + " " + capability->name());
+                        // Each fixture gets its own capability mapping: mixed
+                        // models must never inherit the first head's DMX slots.
+                        int value = (capability->min() + capability->max()) / 2;
+                        if (shutter && capability->preset() == QLCCapability::StrobeSlowToFast) value = capability->min();
+                        if (shutter && capability->preset() == QLCCapability::StrobeFastToSlow) value = capability->max();
+                        scene->setValue(SceneValue(id, ch, value));
+                        stage(scene, groupId, gobo ? "gobo" : "shutter", QString("%1-%2-%3").arg(id).arg(ch).arg(capability->min()));
+                        if (++count >= 16) break;
+                    }
+                }
+            }
+        }
         if (families.contains("colour"))
         {
             QList<quint32> colorScenes;
@@ -216,7 +250,13 @@ bool LiveShowGenerator::preview(QVariantMap recipe)
                     Fixture *fixture = m_doc->fixture(heads[h].fxi);
                     if (!fixture || heads[h].head >= fixture->heads()) continue;
                     const quint32 channel = fixture->channelNumber(QLCChannel::Intensity, QLCChannel::MSB, heads[h].head);
-                    if (channel != QLCChannel::invalid()) scene->setValue(SceneValue(fixture->id(), channel, h % 2 == step ? ceiling : 0));
+                    if (channel != QLCChannel::invalid())
+                    {
+                        const int level = h % 2 == step ? ceiling : 0;
+                        scene->setValue(SceneValue(fixture->id(), channel, level));
+                        const quint32 fine = fixture->channelNumber(QLCChannel::Intensity, QLCChannel::LSB, heads[h].head);
+                        if (fine != QLCChannel::invalid()) scene->setValue(SceneValue(fixture->id(), fine, level));
+                    }
                 }
                 if (scene->values().isEmpty()) { delete scene; continue; }
                 stepIds.append(stage(scene, groupId, "intensity", QString::number(step)));
@@ -244,8 +284,8 @@ bool LiveShowGenerator::preview(QVariantMap recipe)
                 effect->setAlgorithm(pattern == 0 ? EFX::Circle : pattern == 1 ? EFX::Eight : EFX::Line);
                 effect->setXOffset(qRound((panLow + panHigh) * 127.5));
                 effect->setYOffset(qRound((tiltLow + tiltHigh) * 127.5));
-                effect->setWidth(qFloor((panHigh - panLow) * 255));
-                effect->setHeight(pattern == 2 ? 0 : qFloor((tiltHigh - tiltLow) * 255));
+                effect->setWidth(2 * qMin(effect->xOffset() - qCeil(panLow * 255), qFloor(panHigh * 255) - effect->xOffset()));
+                effect->setHeight(pattern == 2 ? 0 : 2 * qMin(effect->yOffset() - qCeil(tiltLow * 255), qFloor(tiltHigh * 255) - effect->yOffset()));
                 effect->setDuration(cycle);
                 for (int h = 0; h < heads.size(); ++h)
                 {
@@ -301,18 +341,38 @@ bool LiveShowGenerator::apply(bool createConsole)
     for (const Entry &entry : m_entries)
     {
         Function *old = m_doc->function(entry.function->id());
-        if (entry.existing && (!old || fingerprint(old) != entry.before || old->isRunning()))
+        if (entry.existing && (!old || fingerprint(old) != entry.before || (old->isRunning() && !entry.skip)))
             return fail(tr("A target changed or is running. Preview again."));
         if (!entry.existing && old) return fail(tr("A function ID was allocated elsewhere. Preview again."));
     }
     TardisGroup undoGroup;
+    // Reserve new objects before touching existing content. No history is
+    // emitted until every insertion succeeds.
+    QList<quint32> added;
+    const bool wasModified = m_doc->isModified();
+    for (Entry &entry : m_entries)
+    {
+        if (entry.existing || entry.skip) continue;
+        const quint32 id = entry.function->id();
+        entry.function->setUiStateValue("LiveBaseline", fingerprint(entry.function));
+        if (!m_doc->addFunction(entry.function, id))
+        {
+            for (Entry &rollback : m_entries)
+                if (rollback.function && added.contains(rollback.function->id())) rollback.function = nullptr;
+            for (quint32 created : added) m_doc->deleteFunction(created);
+            if (!wasModified) m_doc->resetModified();
+            clearDraft();
+            return fail(tr("Generation could not commit. New objects were rolled back; preview again."));
+        }
+        added.append(id);
+    }
     QList<Function *> committed;
     for (Entry &entry : m_entries)
     {
         Function *old = m_doc->function(entry.function->id());
         if (entry.skip) { if (old) committed.append(old); continue; }
         Function *result = entry.function;
-        if (old)
+        if (entry.existing)
         {
             const QByteArray before = xml(old);
             old->copyFrom(result);
@@ -324,14 +384,13 @@ bool LiveShowGenerator::apply(bool createConsole)
         {
             const quint32 id = result->id();
             result->setUiStateValue("LiveBaseline", fingerprint(result));
-            if (!m_doc->addFunction(result, id)) return fail(tr("Could not add a generated function."));
             entry.function = nullptr;
             Tardis::instance()->enqueueAction(Tardis::FunctionCreate, id, QVariant(), xml(result));
         }
         committed.append(result);
     }
     if (createConsole) buildConsole(committed);
-    m_functions->updateFunctionsTree();
+    if (m_functions) m_functions->updateFunctionsTree();
     m_doc->setModified();
     clearDraft();
     m_status = tr("Generated content applied. Save your project to keep it. Nothing was started.");
@@ -344,12 +403,15 @@ void LiveShowGenerator::buildConsole(const QList<Function *> &functions)
     const QString title = "Live: " + m_recipe.value("id").toString();
     // Existing control layouts are preserved, including their manual edits.
     for (int p = 0; p < m_console->pagesCount(); ++p)
-        if (m_console->page(p)->caption() == title) return;
+        if (m_console->page(p)->property("LiveRecipeId").toString() == m_recipe.value("id").toString()) return;
     const int pageIndex = m_console->pagesCount();
     m_console->addPage(pageIndex);
     VCPage *page = m_console->page(pageIndex);
     if (!page) return;
     page->setCaption(title);
+    page->setProperty("LiveRecipeId", m_recipe.value("id"));
+    const QByteArray pageData = Tardis::instance()->actionToByteArray(Tardis::VCPageCreate, page->id());
+    Tardis::instance()->enqueueAction(Tardis::VCPageCreate, page->id(), pageData, pageData);
     VCFrame *frame = qobject_cast<VCFrame *>(page->addWidget(nullptr, "Frame", QPoint(10, 10)));
     if (!frame) return;
     frame->setCaption(title);
@@ -370,6 +432,7 @@ void LiveShowGenerator::buildConsole(const QList<Function *> &functions)
         ++index;
     }
     const int top = 50 + ((index + 5) / 6) * 65;
+    frame->setGeometry(QRectF(10, 10, 1100, qMax(850, top + 330)));
     auto pad = qobject_cast<VCXYPad *>(frame->addWidget(nullptr, "XYPad", QPoint(10, top)));
     if (pad)
     {

@@ -3,12 +3,79 @@
 #include "vctestenv.h"
 #include "vcxypad.h"
 #include "scene.h"
+#include "genericfader.h"
+#include "universe.h"
+#include "fixture.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
+#include "qlcchannel.h"
+#include "fixturegroup.h"
+#include "functionmanager.h"
+#include "../../liveshowgenerator.h"
 #include "../../fixtureeditor/pdfimporter.h"
+
+// Application-only hooks; this unit runs the generator against a real Doc.
+void FunctionManager::updateFunctionsTree() {}
+void Tardis::beginGroup() {}
+void Tardis::endGroup() {}
 
 class LiveProgrammingTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void generationPreservesEditsAndIdentity()
+    {
+        QLCFixtureDef definition;
+        auto channel = new QLCChannel;
+        channel->setPreset(QLCChannel::IntensityDimmer);
+        definition.addChannel(channel);
+        auto mode = new QLCFixtureMode(&definition);
+        mode->setName("Dimmer"); mode->insertChannel(channel, 0); definition.addMode(mode);
+        VCTestEnv env;
+        auto fixture = new Fixture(env.doc());
+        fixture->setName("Test dimmer"); fixture->setFixtureDefinition(&definition, mode);
+        QVERIFY(env.doc()->addFixture(fixture));
+        auto group = new FixtureGroup(env.doc());
+        group->setName("Test group"); QVERIFY(env.doc()->addFixtureGroup(group));
+        QVERIFY(group->assignFixture(fixture->id()));
+        LiveShowGenerator generator(env.doc(), nullptr, env.vc());
+        QVariantMap recipe{{"id", "Test"}, {"groups", QVariantList{group->id()}},
+                           {"families", QStringList{"intensity"}}, {"bpm", 120}};
+        QVERIFY(generator.preview(recipe));
+        QVERIFY(env.doc()->functions().isEmpty()); // preview is isolated
+        QVERIFY(generator.apply(false));
+        const int count = env.doc()->functions().size();
+        QCOMPARE(count, 3);
+        Scene *manual = nullptr;
+        for (Function *function : env.doc()->functions())
+            if ((manual = qobject_cast<Scene *>(function))) break;
+        QVERIFY(manual);
+        const quint32 originalId = manual->id();
+        manual->setName("Manually edited");
+        QVERIFY(generator.preview(recipe));
+        QVERIFY(generator.apply(false));
+        QCOMPARE(env.doc()->functions().size(), count);
+        QCOMPARE(env.doc()->function(originalId)->name(), QString("Manually edited"));
+        QVERIFY(generator.preview(recipe));
+        fixture->setAddress(25);
+        QVERIFY(!generator.apply(false)); // stale rig cannot be committed
+        QCOMPARE(env.doc()->functions().size(), count);
+    }
+    void releaseFollowsCurrentUnderlyingTarget()
+    {
+        Universe universe(0);
+        GenericFader fader;
+        universe.write(0, 0, true); universe.write(7, 0, true);
+        fader.returnMovementToPlayback({{0, 7, 1.0, 0.0, 1.0}}, 100);
+        fader.write(&universe, 50);
+        const int halfway = universe.preGMValue(0) * 256 + universe.preGMValue(7);
+        QVERIFY(qAbs(halfway - 32768) <= 1);
+        universe.write(0, 64, true); universe.write(7, 0, true);
+        fader.write(&universe, 50);
+        QCOMPARE(universe.preGMValue(0), uchar(64));
+        QCOMPARE(universe.preGMValue(7), uchar(0));
+        QVERIFY(fader.deleteRequested());
+    }
     void extractModesAndCapabilities()
     {
         QString mode;
@@ -31,7 +98,7 @@ private slots:
         VCTestEnv env;
         VCXYPad pad(env.doc());
         pad.setKeyboardSpeed(.123);
-        VCXMLReader reader(vcSaveXML(&pad));
+        VCXMLReader reader(vcSaveXML(static_cast<const VCWidget *>(&pad)));
         VCXYPad loaded(env.doc());
         QVERIFY(loaded.loadXML(reader.reader()));
         QCOMPARE(loaded.keyboardSpeed(), qreal(.123));

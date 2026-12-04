@@ -159,6 +159,11 @@ QString FixtureEditor::importPdfDefinition(QVariantList rows, QString manufactur
             auto channel = new QLCChannel();
             channel->setName(modeIt.key() + " " + QString::number(channelIt.key()) + " " + first.value("name").toString());
             channel->setGroup(QLCChannel::stringToGroup(type));
+            if (QStringList{"Red", "Green", "Blue", "White", "Amber", "UV", "Cyan", "Magenta", "Yellow"}.contains(type))
+            {
+                channel->setGroup(QLCChannel::Intensity);
+                channel->setColour(QLCChannel::stringToColour(type));
+            }
             channel->setControlByte(first.value("fine").toBool() ? QLCChannel::LSB : QLCChannel::MSB);
             definition->addChannel(channel);
             bool used[256] = {};

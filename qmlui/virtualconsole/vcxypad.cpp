@@ -252,6 +252,7 @@ void VCXYPad::activateKeyboard()
     m_fadersMap.clear();
     m_positionChanged = false;
     m_movementSource->acquire(axes);
+    m_outputArmed = false;
     m_keyboardActive = true;
     emit keyboardActiveChanged();
 }
@@ -281,6 +282,10 @@ void VCXYPad::releaseKeyboard()
 void VCXYPad::invalidateKeyboard()
 {
     m_movementSource->release(false);
+    for (auto fader : m_fadersMap) fader->requestDelete();
+    m_fadersMap.clear();
+    m_outputArmed = false;
+    m_positionChanged = false;
     if (m_keyboardActive)
     {
         m_keyboardActive = false;
@@ -512,6 +517,12 @@ QPointF VCXYPad::currentPosition() const
 
 void VCXYPad::setCurrentPosition(QPointF newCurrentPosition)
 {
+    if (m_keyboardActive) invalidateKeyboard();
+    if (m_doc->mode() == Doc::Operate)
+    {
+        if (!m_outputArmed) m_positionChanged = true;
+        m_outputArmed = true;
+    }
     if (m_currentPosition == newCurrentPosition)
         return;
 
@@ -546,6 +557,7 @@ QPointF VCXYPad::horizontalRange() const
 
 void VCXYPad::setHorizontalRange(QPointF newHorizontalRange)
 {
+    if (m_keyboardActive) invalidateKeyboard();
     if (m_horizontalRange == newHorizontalRange)
         return;
 
@@ -577,6 +589,7 @@ QPointF VCXYPad::verticalRange() const
 
 void VCXYPad::setVerticalRange(QPointF newVerticalRange)
 {
+    if (m_keyboardActive) invalidateKeyboard();
     if (m_verticalRange == newVerticalRange)
         return;
 
@@ -644,6 +657,12 @@ QVector3D VCXYPad::floorPosition() const
 
 void VCXYPad::setFloorPosition(QVector3D newFloorPosition)
 {
+    if (m_keyboardActive) invalidateKeyboard();
+    if (m_doc->mode() == Doc::Operate)
+    {
+        if (!m_outputArmed) m_positionChanged = true;
+        m_outputArmed = true;
+    }
     QRectF area = floorRangeArea();
 
     newFloorPosition = QVector3D(qBound(float(area.left()), newFloorPosition.x(), float(area.right())),
@@ -1982,6 +2001,9 @@ void VCXYPad::setDisabled(bool disable)
 void VCXYPad::writeDMX(MasterTimer *timer, QList<Universe *> universes)
 {
     Q_UNUSED(timer)
+
+    if (m_doc->mode() != Doc::Operate || !m_outputArmed)
+        return;
 
     if (isDisabled())
         return;

@@ -5,6 +5,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
+#include <algorithm>
 #ifdef HAVE_QTPDF
 #include <QPdfDocument>
 #include <QPdfSelection>
@@ -30,6 +31,8 @@ QVariantList PdfImporter::parseText(const QString &text, int page, const QString
     const QRegularExpression modePattern("(?:DMX\\s*)?(\\d{1,3})\\s*[- ]?(?:channel|ch)\\s*(?:mode)?", QRegularExpression::CaseInsensitiveOption);
     const QRegularExpression rowPattern("^\\s*(\\d{1,3})\\s+(.+?)\\s+(\\d{1,3})\\s*[-–—~]\\s*(\\d{1,3})\\s*(.*)$");
     const QRegularExpression continuation("^\\s*(\\d{1,3})\\s*[-–—~]\\s*(\\d{1,3})\\s+(.+)$");
+    const QRegularExpression rangeFirst("^\\s*(\\d{1,3})\\s+(\\d{1,3})\\s*[-–—~]\\s*(\\d{1,3})\\s+(.+)$");
+    const QRegularExpression channelHeading("^\\s*(\\d{1,3})\\s+([A-Za-z][A-Za-z /()-]{1,60})\\s*$");
     QString lastName;
     int lastChannel = -1;
     for (const QString &line : text.split('\n'))
@@ -54,11 +57,27 @@ QVariantList PdfImporter::parseText(const QString &text, int page, const QString
         }
         else
         {
+            const auto alternate = rangeFirst.match(line);
+            if (alternate.hasMatch())
+            {
+                channel = alternate.captured(1).toInt();
+                low = alternate.captured(2).toInt(); high = alternate.captured(3).toInt();
+                name = alternate.captured(4).trimmed(); description = name;
+                lastChannel = channel; lastName = name;
+            }
+            else
+            {
             row = continuation.match(line);
-            if (!row.hasMatch() || lastChannel < 0) continue;
+            if (!row.hasMatch() || lastChannel < 0)
+            {
+                const auto header = channelHeading.match(line);
+                if (header.hasMatch()) { lastChannel = header.captured(1).toInt(); lastName = header.captured(2).trimmed(); }
+                continue;
+            }
             channel = lastChannel; name = lastName;
             low = row.captured(1).toInt(); high = row.captured(2).toInt();
             description = row.captured(3).trimmed();
+            }
         }
         QString type = "Effect";
         const QString lower = name.toLower();
@@ -112,6 +131,40 @@ void PdfImporter::scan(QString path, int firstPage, int lastPage)
             for (int page = firstPage; page <= lastPage && !m_cancelled; ++page)
             {
                 QString text = document.getAllText(page - 1).text();
+                // Reconstruct text rows geometrically: PDF cells are often
+                // stored in column order rather than in reading order.
+                struct Word { QString text; QRectF bounds; };
+                QVector<Word> words;
+                auto matches = QRegularExpression("\\S+").globalMatch(text);
+                while (matches.hasNext() && words.size() < 10000 && !m_cancelled)
+                {
+                    const auto match = matches.next();
+                    const auto selection = document.getSelectionAtIndex(page - 1, match.capturedStart(), match.capturedLength());
+                    if (selection.isValid()) words.append({match.captured(), selection.boundingRectangle()});
+                }
+                if (!words.isEmpty())
+                {
+                    std::sort(words.begin(), words.end(), [](const Word &a, const Word &b) { return a.bounds.center().y() < b.bounds.center().y(); });
+                    QStringList lines;
+                    QVector<Word> line;
+                    double y = words.first().bounds.center().y();
+                    auto flush = [&]()
+                    {
+                        std::sort(line.begin(), line.end(), [](const Word &a, const Word &b) { return a.bounds.left() < b.bounds.left(); });
+                        QStringList cells;
+                        for (const Word &word : line) cells.append(word.text);
+                        lines.append(cells.join(' '));
+                        line.clear();
+                    };
+                    for (const Word &word : words)
+                    {
+                        if (!line.isEmpty() && qAbs(word.bounds.center().y() - y) > qMax(2.0, word.bounds.height() * 0.45))
+                        { flush(); y = word.bounds.center().y(); }
+                        line.append(word);
+                    }
+                    if (!line.isEmpty()) flush();
+                    text = lines.join('\n');
+                }
                 QString method = "PDF text — review required";
                 const QSizeF size = document.pagePointSize(page - 1);
                 const QSize pixels = size.scaled(QSizeF(1500, 1800), Qt::KeepAspectRatio).toSize();

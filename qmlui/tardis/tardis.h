@@ -222,6 +222,8 @@ public:
         SimpleDeskResetUniverse,
 
         /* Virtual console editing actions */
+        VCPageCreate = 0xDF00,
+        VCPageDelete,
         VCWidgetCreate = 0xE000,
         VCWidgetDelete,
         VCWidgetGeometry,
