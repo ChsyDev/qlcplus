@@ -19,8 +19,6 @@
 
 // Application-only hooks; this unit runs the generator against a real Doc.
 void FunctionManager::updateFunctionsTree() {}
-void Tardis::beginGroup() {}
-void Tardis::endGroup() {}
 
 class LiveProgrammingTest : public QObject
 {
@@ -61,7 +59,7 @@ private slots:
                 QCOMPARE(button->property("LiveRecipeId").toString(), QString("Test"));
             }
         QVERIFY(scopedStop);
-        const QByteArray pageSnapshot = Tardis::instance()->actionToByteArray(Tardis::VCPageCreate, page->id());
+        const QByteArray pageSnapshot = vcSaveXML(static_cast<const VCWidget *>(page));
         QVERIFY(pageSnapshot.contains("StopRecipe"));
         QVERIFY(pageSnapshot.contains("LiveRecipeId"));
         const int count = env.doc()->functions().size();
