@@ -1547,4 +1547,3 @@ void SceneEditor::setNearestPan(bool enabled)
     m_doc->setModified();
     emit nearestPanChanged();
 }
-

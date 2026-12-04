@@ -4,6 +4,9 @@ on:
     branches: [feature/live-programming]
   pull_request:
     branches: [master]
+concurrency:
+  group: live-programming-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -26,8 +29,10 @@ jobs:
       - name: Configure QLC+ 5
         run: cmake -S . -B build-live -G Ninja -Dqmlui=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build native integration and regression tests
-        run: cmake --build build-live --parallel 4 --target qlcplus5 liveprogramming_test vcxypad_test -- -k 0
+        run: cmake --build build-live --parallel 4 --target qlcplus5 liveprogramming_test vcxypad_test vcbutton_test -- -k 0
       - name: Test importer and movement persistence
         run: ./build-live/qmlui/test/liveprogramming/liveprogramming_test
       - name: Existing XY pad regressions
         run: ./build-live/qmlui/test/vcxypad/vcxypad_test
+      - name: Existing button regressions
+        run: ./build-live/qmlui/test/vcbutton/vcbutton_test
