@@ -39,6 +39,7 @@ class SceneEditor final : public FunctionEditor
     Q_PROPERTY(QVariant fixtureList READ fixtureList NOTIFY fixtureListChanged)
     Q_PROPERTY(QVariant componentList READ componentList NOTIFY componentListChanged)
     Q_PROPERTY(int selectedChannelCount READ selectedChannelCount NOTIFY selectedChannelCountChanged)
+    Q_PROPERTY(bool nearestPan READ nearestPan WRITE setNearestPan NOTIFY nearestPanChanged)
 
     /** External controller properties. @see setExternalControlEnabled */
     Q_PROPERTY(bool externalControlEnabled READ externalControlEnabled WRITE setExternalControlEnabled NOTIFY externalControlEnabledChanged)
@@ -50,6 +51,11 @@ class SceneEditor final : public FunctionEditor
 
 public:
     SceneEditor(QQuickView *view, Doc *doc, QObject *parent = nullptr);
+    bool nearestPan() const;
+    void setNearestPan(bool enabled);
+signals:
+    void nearestPanChanged();
+public:
     ~SceneEditor();
 
     /** Set the ID of the Scene to edit */

@@ -116,6 +116,7 @@ public:
         FunctionSetFadeOut,
         FunctionSetDuration,
         FunctionSetAutostart,
+        FunctionSetData,
 
         /* Scene editing actions */
         SceneSetChannelValue = 0x1100,
@@ -221,6 +222,8 @@ public:
         SimpleDeskResetUniverse,
 
         /* Virtual console editing actions */
+        VCPageCreate = 0xDF00,
+        VCPageDelete,
         VCWidgetCreate = 0xE000,
         VCWidgetDelete,
         VCWidgetGeometry,
@@ -339,6 +342,9 @@ public:
     /** Record all the actions enqueued between these two calls as a single
      *  undo step, regardless of how long they take. Calls can be nested.
      *  See also TardisGroup */
+    // GUI-thread-only scoped suppression for recording one complete object snapshot.
+    bool setRecordingSuppressed(bool suppressed)
+    { bool previous = m_recordingSuppressed; m_recordingSuppressed = suppressed; return previous; }
     void beginGroup();
     void endGroup();
 
@@ -381,6 +387,7 @@ private:
     static Tardis* s_instance;
     /** Thread running status flag */
     bool m_running;
+    bool m_recordingSuppressed = false;
 
     /** Reference to the QML view root */
     QQuickView *m_view;

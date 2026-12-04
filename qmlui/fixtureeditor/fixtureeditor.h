@@ -45,6 +45,8 @@ public:
 
     /** Create a new editor and an empty fixture definition */
     Q_INVOKABLE void createDefinition();
+    Q_INVOKABLE QString importPdfDefinition(QVariantList rows, QString manufacturer, QString model,
+                                            int panTravel, int tiltTravel);
 
     /** Load an existing definition file */
     Q_INVOKABLE bool loadDefinition(QString fileName);

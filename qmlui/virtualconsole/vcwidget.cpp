@@ -158,6 +158,7 @@ bool VCWidget::copyFrom(const VCWidget* widget)
     }
 
     m_page = widget->m_page;
+    setProperty("LiveRecipeId", widget->property("LiveRecipeId"));
 
     return true;
 }
@@ -1189,6 +1190,9 @@ bool VCWidget::loadXMLCommon(QXmlStreamReader &root)
 
     QXmlStreamAttributes attrs = root.attributes();
 
+    if (attrs.hasAttribute("LiveRecipeId"))
+        setProperty("LiveRecipeId", attrs.value("LiveRecipeId").toString());
+
     /* ID */
     if (attrs.hasAttribute(KXMLQLCVCWidgetID))
         setID(attrs.value(KXMLQLCVCWidgetID).toUInt());
@@ -1407,6 +1411,8 @@ bool VCWidget::saveXMLCommon(QXmlStreamWriter *doc) const
 
     /* Caption */
     doc->writeAttribute(KXMLQLCVCCaption, caption());
+    if (property("LiveRecipeId").isValid())
+        doc->writeAttribute("LiveRecipeId", property("LiveRecipeId").toString());
 
     /* ID. A page ID is assigned at runtime and is not saved */
     if (id() != VCWidget::invalidId() && qobject_cast<const VCPage *>(this) == nullptr)

@@ -20,6 +20,8 @@
 #include <QDebug>
 
 #include "genericfader.h"
+#include "movementmath.h"
+#include <cmath>
 #include "fadechannel.h"
 #include "doc.h"
 
@@ -224,6 +226,30 @@ FadeChannel &GenericFader::channelFaderLocked(const Doc *doc, Universe *universe
 
 void GenericFader::write(Universe *universe, uint elapsedMs)
 {
+    {
+        QWriteLocker lock(&m_channelsLock);
+        if (m_returnDuration)
+        {
+            m_returnElapsed = qMin(m_returnDuration, m_returnElapsed + elapsedMs);
+            const double fraction = double(m_returnElapsed) / m_returnDuration;
+            for (const MovementReturn &axis : m_returnAxes)
+            {
+                if (axis.coarseAddress < 0 || axis.coarseAddress > 511 || axis.fineAddress > 511)
+                    continue;
+                const bool fine = axis.fineAddress >= 0;
+                const double scale = fine ? 65535.0 : 255.0;
+                const double raw = fine ? universe->preGMValue(axis.coarseAddress) * 256.0 +
+                                           universe->preGMValue(axis.fineAddress) : universe->preGMValue(axis.coarseAddress);
+                const double target = MovementMath::clamp(raw / scale, axis.low, axis.high);
+                const int value = int(std::round(MovementMath::clamp(axis.start + (target - axis.start) * fraction,
+                                                                   axis.low, axis.high) * scale));
+                universe->write(axis.coarseAddress, fine ? value >> 8 : value, true);
+                if (fine) universe->write(axis.fineAddress, value & 255, true);
+            }
+            if (m_returnElapsed == m_returnDuration) requestDelete();
+            return;
+        }
+    }
     if (m_monitoring)
         emit preWriteData(universe->id(), universe->preGMValues());
 
@@ -321,6 +347,14 @@ void GenericFader::write(Universe *universe, uint elapsedMs)
         m_fadeOut = false;
         requestDelete();
     }
+}
+
+void GenericFader::returnMovementToPlayback(const QVector<MovementReturn> &axes, uint milliseconds)
+{
+    QWriteLocker lock(&m_channelsLock);
+    m_returnAxes = axes;
+    m_returnElapsed = 0;
+    m_returnDuration = qBound(uint(1), milliseconds, uint(10000));
 }
 
 qreal GenericFader::intensity() const

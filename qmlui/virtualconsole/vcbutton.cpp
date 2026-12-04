@@ -23,6 +23,7 @@
 #include "chaseraction.h"
 #include "qlcmacros.h"
 #include "vcbutton.h"
+#include "vcxypad.h"
 #include "chaser.h"
 #include "tardis.h"
 #include "doc.h"
@@ -459,6 +460,17 @@ void VCButton::requestStateChange(bool pressed)
                 m_doc->masterTimer()->fadeAndStopAll(stopAllFadeOutTime());
         }
         break;
+        case StopRecipe:
+        {
+            const QString recipe = property("LiveRecipeId").toString();
+            if (!pressed || recipe.isEmpty()) break;
+            for (Function *function : m_doc->functions())
+                if (function->uiStateValue("LiveKey").toString().startsWith(recipe + "/"))
+                    function->stop(FunctionParent::master());
+            if (parent())
+                for (VCXYPad *pad : parent()->findChildren<VCXYPad *>()) pad->releaseKeyboard();
+        }
+        break;
         default:
         break;
     }
@@ -495,6 +507,8 @@ QString VCButton::actionToString(VCButton::ButtonAction action)
         return QString(KXMLQLCVCButtonActionBlackout);
     else if (action == StopAll)
         return QString(KXMLQLCVCButtonActionStopAll);
+    else if (action == StopRecipe)
+        return QStringLiteral("StopRecipe");
     else
         return QString(KXMLQLCVCButtonActionToggle);
 }
@@ -507,6 +521,8 @@ VCButton::ButtonAction VCButton::stringToAction(const QString& str)
         return Blackout;
     else if (str == KXMLQLCVCButtonActionStopAll)
         return StopAll;
+    else if (str == QStringLiteral("StopRecipe"))
+        return StopRecipe;
     else
         return Toggle;
 }

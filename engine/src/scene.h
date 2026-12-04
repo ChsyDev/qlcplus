@@ -79,6 +79,13 @@ public:
      * Destroy the scene
      */
     ~Scene();
+    bool nearestPan() const { return m_nearestPan; }
+    void setNearestPan(bool enabled) { m_nearestPan = enabled; }
+    void setPanLimits(double low, double high)
+    {
+        if (low >= 0 && high <= 1 && low <= high) { m_panLow = low; m_panHigh = high; }
+    }
+    void resolvePanTargets(QList<SceneValue> &values, const QList<Universe *> &universes) const;
 
     /** @reimp */
     QIcon getIcon() const override;
@@ -88,6 +95,9 @@ public:
 
 private:
     quint32 m_legacyFadeBus;
+    bool m_nearestPan = false;
+    double m_panLow = 0.0;
+    double m_panHigh = 1.0;
 
     /*********************************************************************
      * Copying

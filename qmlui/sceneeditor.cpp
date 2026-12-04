@@ -130,6 +130,7 @@ void SceneEditor::setFunctionID(quint32 id)
         return;
     }
     m_scene = qobject_cast<Scene *>(m_doc->function(id));
+    emit nearestPanChanged();
 
     connect(m_scene, SIGNAL(valueChanged(SceneValue)), this, SLOT(slotSceneValueChanged(SceneValue)));
 
@@ -1529,4 +1530,20 @@ void SceneEditor::cacheChannelValues()
 
     for (SceneValue &scv : m_scene->values())
         setCacheChannelValue(scv);
+}
+bool SceneEditor::nearestPan() const
+{
+    return m_scene && m_scene->nearestPan();
+}
+
+void SceneEditor::setNearestPan(bool enabled)
+{
+    if (!m_scene || m_scene->nearestPan() == enabled)
+        return;
+    const QByteArray before = Tardis::instance()->actionToByteArray(Tardis::FunctionSetData, m_scene->id());
+    m_scene->setNearestPan(enabled);
+    Tardis::instance()->enqueueAction(Tardis::FunctionSetData, m_scene->id(), before,
+        Tardis::instance()->actionToByteArray(Tardis::FunctionSetData, m_scene->id()));
+    m_doc->setModified();
+    emit nearestPanChanged();
 }

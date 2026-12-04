@@ -39,6 +39,15 @@ Rectangle
         dimScreen.visible = enable
     }
 
+    Loader {
+        id: pdfImportOverlay
+        anchors.fill: parent
+        z: 200
+        active: false
+        source: "qrc:/PdfFixtureImport.qml"
+        onLoaded: item.closeRequested.connect(function() { pdfImportOverlay.active = false })
+    }
+
     FontLoader
     {
         source: "qrc:/RobotoCondensed-Regular.ttf"
@@ -279,6 +288,13 @@ Rectangle
                 autoExclusive: false
                 checkable: false
                 onClicked: fixtureEditor.createDefinition()
+            }
+            MenuBarEntry
+            {
+                entryText: qsTr("Import manual PDF")
+                autoExclusive: false
+                checkable: false
+                onClicked: pdfImportOverlay.active = true
             }
             MenuBarEntry
             {

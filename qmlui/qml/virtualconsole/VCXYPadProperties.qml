@@ -164,6 +164,41 @@ Rectangle
         id: xyPadPropsColumn
         width: parent.width
         spacing: 5
+        ColumnLayout
+        {
+            width: parent.width
+            Label { text: qsTr("Keyboard movement"); color: "white" }
+            RowLayout
+            {
+                Label { text: qsTr("Speed (% travel / second)"); color: "white" }
+                SpinBox
+                {
+                    from: 1; to: 100; editable: true
+                    value: widgetRef ? Math.round(widgetRef.keyboardSpeed * 100) : 20
+                    onValueModified: if (widgetRef) widgetRef.keyboardSpeed = value / 100
+                }
+            }
+            Repeater
+            {
+                model: [qsTr("Pan −"), qsTr("Pan +"), qsTr("Tilt −"), qsTr("Tilt +")]
+                RowLayout
+                {
+                    required property int index
+                    required property string modelData
+                    Label { text: modelData; color: "white" }
+                    TextField
+                    {
+                        text: widgetRef ? (widgetRef.keyboardKeys, widgetRef.keyboardKeyName(index)) : ""
+                        placeholderText: qsTr("Focus and press a key")
+                        Keys.onPressed: function(event)
+                        {
+                            if (!event.isAutoRepeat && widgetRef) widgetRef.setKeyboardKey(index, event.key)
+                            event.accepted = true
+                        }
+                    }
+                }
+            }
+        }
 
         SectionBox
         {

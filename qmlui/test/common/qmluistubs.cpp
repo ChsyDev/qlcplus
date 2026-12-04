@@ -76,6 +76,9 @@ void Tardis::enqueueAction(int code, quint32 objID, QVariant oldVal, QVariant ne
     Q_UNUSED(newVal)
 }
 
+void Tardis::beginGroup() {}
+void Tardis::endGroup() {}
+
 void Tardis::undoAction()
 {
 }

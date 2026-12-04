@@ -114,7 +114,7 @@ Tardis *Tardis::instance()
 
 void Tardis::enqueueAction(int code, quint32 objID, QVariant oldVal, QVariant newVal)
 {
-    if (m_busy || m_doc->loadStatus() == Doc::Loading ||
+    if (m_recordingSuppressed || m_busy || m_doc->loadStatus() == Doc::Loading ||
         m_virtualConsole->loadStatus() == VirtualConsole::Loading)
         return;
 
@@ -427,6 +427,21 @@ QByteArray Tardis::actionToByteArray(int code, quint32 objID, QVariant data)
 
     switch(code)
     {
+        case VCPageCreate:
+        case VCPageDelete:
+        {
+            for (int index = 0; index < m_virtualConsole->pagesCount(); ++index)
+            {
+                VCPage *page = m_virtualConsole->page(index);
+                if (page->id() != objID) continue;
+                xmlWriter.writeStartElement("LivePage");
+                xmlWriter.writeAttribute("Index", QString::number(index));
+                page->saveXML(&xmlWriter);
+                xmlWriter.writeEndElement();
+                break;
+            }
+        }
+        break;
         case IOAddUniverse:
         case IORemoveUniverse:
         {
@@ -466,6 +481,7 @@ QByteArray Tardis::actionToByteArray(int code, quint32 objID, QVariant data)
         break;
         case FunctionCreate:
         case FunctionDelete:
+        case FunctionSetData:
         {
             Function *function = qobject_cast<Function *>(m_doc->function(objID));
             if (function)
@@ -527,6 +543,8 @@ bool Tardis::processBufferedAction(int action, quint32 objID, QVariant &value)
     {
         switch (action)
         {
+            case VCPageCreate:
+            case VCPageDelete:
             case IOAddUniverse:
             case IORemoveUniverse:
             case FixtureCreate:
@@ -611,6 +629,30 @@ bool Tardis::processBufferedAction(int action, quint32 objID, QVariant &value)
         case FixtureGroupSetData:
         {
             m_fixtureManager->restoreFixtureGroup(objID, xmlReader);
+        }
+        break;
+
+        case FunctionSetData:
+        {
+            Function *target = m_doc->function(objID);
+            if (!target || target->isRunning())
+                break;
+            Function *data = nullptr;
+            if (target->type() == Function::SceneType) data = new Scene(m_doc);
+            else if (target->type() == Function::EFXType) data = new EFX(m_doc);
+            else if (target->type() == Function::ChaserType) data = new Chaser(m_doc);
+            if (!data) break;
+            const auto attrs = xmlReader.attributes();
+            data->setName(attrs.value("Name").toString());
+            data->setPath(attrs.value("Path").toString());
+            data->setID(target->id());
+            data->setVisible(!attrs.hasAttribute(KXMLQLCFunctionHidden));
+            if (attrs.hasAttribute(KXMLQLCFunctionBlendMode))
+                data->setBlendMode(Universe::stringToBlendMode(attrs.value(KXMLQLCFunctionBlendMode).toString()));
+            for (const QString &key : {QString("LiveKey"), QString("LiveBaseline"), QString("LiveRecipe"), QString("LiveLocked")})
+                if (attrs.hasAttribute(key)) data->setUiStateValue(key, attrs.value(key).toString());
+            if (data->loadXML(xmlReader)) target->copyFrom(data);
+            delete data;
         }
         break;
         case PaletteCreate:
@@ -965,6 +1007,35 @@ int Tardis::processAction(TardisAction &action, bool undo)
             processBufferedAction(undo ? FunctionCreate : FunctionDelete, action.m_objID, action.m_oldValue);
             return undo ? FunctionCreate : FunctionDelete;
 
+        case FunctionSetData:
+            processBufferedAction(FunctionSetData, action.m_objID, *value);
+            return FunctionSetData;
+        case VCPageCreate:
+        case VCPageDelete:
+        {
+            const bool create = (action.m_action == VCPageCreate) != undo;
+            if (create)
+            {
+                QBuffer pageBuffer;
+                pageBuffer.setData(value->toByteArray());
+                pageBuffer.open(QIODevice::ReadOnly);
+                QXmlStreamReader reader(&pageBuffer);
+                if (!reader.readNextStartElement()) break;
+                const int index = reader.attributes().value("Index").toInt();
+                if (index < 0 || index > m_virtualConsole->pagesCount()) break;
+                m_virtualConsole->addPage(index);
+                VCPage *page = m_virtualConsole->page(index);
+                page->VCWidget::setID(action.m_objID);
+                if (reader.readNextStartElement()) page->loadXML(reader);
+            }
+            else
+            {
+                for (int index = 0; index < m_virtualConsole->pagesCount(); ++index)
+                    if (m_virtualConsole->page(index)->id() == action.m_objID)
+                    { m_virtualConsole->deletePage(index); break; }
+            }
+        }
+        return (action.m_action == VCPageCreate) != undo ? VCPageCreate : VCPageDelete;
         case FunctionSetName:
         {
             auto member = std::mem_fn(&Function::setName);

@@ -33,6 +33,7 @@
 class ListModel;
 class TreeModel;
 class EFX;
+class MovementSource;
 
 class VCXYPad : public VCWidget, public DMXSource
 {
@@ -58,6 +59,9 @@ class VCXYPad : public VCWidget, public DMXSource
     Q_PROPERTY(QString searchFilter READ searchFilter WRITE setSearchFilter NOTIFY searchFilterChanged)
     Q_PROPERTY(QVariantList presetsList READ presetsList NOTIFY presetsListChanged)
     Q_PROPERTY(int activePresetId READ activePresetId NOTIFY activePresetIdChanged)
+    Q_PROPERTY(bool keyboardActive READ keyboardActive NOTIFY keyboardActiveChanged)
+    Q_PROPERTY(qreal keyboardSpeed READ keyboardSpeed WRITE setKeyboardSpeed NOTIFY keyboardSpeedChanged)
+    Q_PROPERTY(QVariantList keyboardKeys READ keyboardKeys NOTIFY keyboardKeysChanged)
 
     /*********************************************************************
      * Initialization
@@ -65,6 +69,30 @@ class VCXYPad : public VCWidget, public DMXSource
 public:
     explicit VCXYPad(Doc* doc = nullptr, QObject *parent = nullptr);
     virtual ~VCXYPad();
+
+    bool keyboardActive() const { return m_keyboardActive; }
+    qreal keyboardSpeed() const { return m_keyboardSpeed; }
+    void setKeyboardSpeed(qreal value);
+    QVariantList keyboardKeys() const { return m_keyboardKeys; }
+    Q_INVOKABLE bool setKeyboardKey(int index, int key);
+    Q_INVOKABLE QString keyboardKeyName(int index) const;
+    Q_INVOKABLE void activateKeyboard();
+    Q_INVOKABLE void keyboardInput(int x, int y, bool fine);
+    Q_INVOKABLE void holdKeyboard();
+    Q_INVOKABLE void releaseKeyboard();
+    void invalidateKeyboard();
+    Q_INVOKABLE int recordKeyboardPosition(QString name);
+signals:
+    void keyboardActiveChanged();
+    void keyboardSpeedChanged();
+    void keyboardKeysChanged();
+private:
+    MovementSource *m_movementSource;
+    bool m_keyboardActive = false;
+    qreal m_keyboardSpeed = 0.2;
+    QVariantList m_keyboardKeys{Qt::Key_Left, Qt::Key_Right, Qt::Key_Up, Qt::Key_Down};
+    static QPointer<VCXYPad> s_keyboardPad;
+public:
 
     /** @reimp */
     QString defaultCaption() const override;
@@ -170,6 +198,7 @@ private:
     QPointF m_horizontalRange;
     QPointF m_verticalRange;
     bool m_positionChanged;
+    bool m_outputArmed = false; // runtime only: loading never starts movement
 
     bool m_floorControl;
     QVector3D m_floorPosition;

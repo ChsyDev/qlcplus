@@ -24,6 +24,8 @@
 
 #include "vcxypad.h"
 #include "vcxypadpreset.h"
+#include "movementsource.h"
+#include "movementmath.h"
 #include "monitorproperties.h"
 #include "fixturemanager.h"
 #include "qlcfixturemode.h"
@@ -94,6 +96,7 @@
 /** Floor control height fader boundaries, in metres */
 static constexpr qreal kFloorHeightMax = 20.0;
 static constexpr qreal kFloorHeightStep = 0.5;
+QPointer<VCXYPad> VCXYPad::s_keyboardPad;
 
 VCXYPad::VCXYPad(Doc *doc, QObject *parent)
     : VCWidget(doc, parent)
@@ -115,6 +118,12 @@ VCXYPad::VCXYPad(Doc *doc, QObject *parent)
     , m_efxHeightOverrideId(Function::invalidAttributeId())
 {
     setType(VCWidget::XYPadWidget);
+    m_movementSource = new MovementSource(m_doc);
+    connect(m_doc, &Doc::fixtureChanged, this, &VCXYPad::invalidateKeyboard);
+    connect(m_doc, &Doc::fixtureRemoved, this, &VCXYPad::invalidateKeyboard);
+    connect(m_doc, &Doc::fixtureGroupChanged, this, &VCXYPad::invalidateKeyboard);
+    connect(m_doc, &Doc::fixtureGroupRemoved, this, &VCXYPad::invalidateKeyboard);
+    connect(m_doc, &Doc::modeChanged, this, &VCXYPad::invalidateKeyboard);
 
     registerExternalControl(INPUT_PAN_ID, tr("Pan / Horizontal axis"), false);
     registerExternalControl(INPUT_PAN_FINE_ID, tr("Pan fine"), false);
@@ -141,6 +150,7 @@ VCXYPad::VCXYPad(Doc *doc, QObject *parent)
 
 VCXYPad::~VCXYPad()
 {
+    delete m_movementSource;
     m_doc->masterTimer()->unregisterDMXSource(this);
     foreach (QSharedPointer<GenericFader> fader, m_fadersMap)
     {
@@ -159,6 +169,150 @@ VCXYPad::~VCXYPad()
 QString VCXYPad::defaultCaption() const
 {
     return tr("XY Pad %1").arg(id() + 1);
+}
+
+void VCXYPad::setKeyboardSpeed(qreal value)
+{
+    if (!qIsFinite(value))
+        return;
+    value = qBound(qreal(0.001), value, qreal(1.0));
+    if (qFuzzyCompare(value, m_keyboardSpeed))
+        return;
+    m_keyboardSpeed = value;
+    emit keyboardSpeedChanged();
+    m_doc->setModified();
+}
+
+bool VCXYPad::setKeyboardKey(int index, int key)
+{
+    if (index < 0 || index >= 4 || key <= 0 || key == Qt::Key_Shift || key == Qt::Key_Control ||
+        key == Qt::Key_Alt || key == Qt::Key_Meta || key == Qt::Key_Escape || key == Qt::Key_unknown)
+        return false;
+    for (int i = 0; i < 4; ++i)
+        if (i != index && m_keyboardKeys[i].toInt() == key) return false;
+    holdKeyboard();
+    m_keyboardKeys[index] = key;
+    emit keyboardKeysChanged();
+    m_doc->setModified();
+    return true;
+}
+
+QString VCXYPad::keyboardKeyName(int index) const
+{
+    return index >= 0 && index < 4 ? QKeySequence(m_keyboardKeys[index].toInt()).toString(QKeySequence::NativeText) : QString();
+}
+
+void VCXYPad::activateKeyboard()
+{
+    if (isDisabled() || m_doc->mode() != Doc::Operate)
+        return;
+    if (s_keyboardPad && s_keyboardPad != this)
+        s_keyboardPad->releaseKeyboard();
+    s_keyboardPad = this;
+    QVector<MovementSource::Axis> axes;
+    for (const XYPadFixture &entry : m_fixtures)
+    {
+        if (!entry.m_enabled)
+            continue;
+        for (const GroupHead &head : entryHeads(entry))
+        {
+            Fixture *fixture = m_doc->fixture(head.fxi);
+            if (!fixture || head.head >= fixture->heads())
+                continue;
+            for (int i = 0; i < 2; ++i)
+            {
+                const auto group = i == 0 ? QLCChannel::Pan : QLCChannel::Tilt;
+                const quint32 coarse = fixture->channelNumber(group, QLCChannel::MSB, head.head);
+                if (coarse == QLCChannel::invalid())
+                    continue;
+                const double minimum = i == 0 ? entry.m_xMin : entry.m_yMin;
+                const double maximum = i == 0 ? entry.m_xMax : entry.m_yMax;
+                const bool reverse = i == 0 ? entry.m_xReverse : entry.m_yReverse;
+                const QPointF window = i == 0 ? m_horizontalRange : m_verticalRange;
+                double low = window.x() / 255.0, high = window.y() / 255.0;
+                if (i == 1 && m_invertedAppearance)
+                {
+                    low = 1.0 - window.y() / 255.0;
+                    high = 1.0 - window.x() / 255.0;
+                }
+                const double a = minimum + (maximum - minimum) * (reverse ? 1.0 - high : low);
+                const double b = minimum + (maximum - minimum) * (reverse ? 1.0 - low : high);
+                MovementSource::Axis axis{head.fxi, coarse,
+                    fixture->channelNumber(group, QLCChannel::LSB, head.head),
+                    i == 0, qBound(0.0, a, 1.0), qBound(0.0, b, 1.0),
+                    reverse != (i == 1 && m_invertedAppearance)};
+                if (axis.low <= axis.high)
+                    axes.append(axis);
+            }
+        }
+    }
+    // Relinquish the pad's stale absolute faders before taking over relatively.
+    for (auto fader : m_fadersMap)
+        fader->requestDelete();
+    m_fadersMap.clear();
+    m_positionChanged = false;
+    m_movementSource->acquire(axes);
+    m_outputArmed = false;
+    m_keyboardActive = true;
+    emit keyboardActiveChanged();
+}
+
+void VCXYPad::keyboardInput(int x, int y, bool fine)
+{
+    if (m_keyboardActive && m_doc->mode() == Doc::Operate && !isDisabled())
+        m_movementSource->input(x, y, fine, m_keyboardSpeed);
+    else
+        releaseKeyboard();
+}
+
+void VCXYPad::holdKeyboard()
+{
+    m_movementSource->hold();
+}
+
+void VCXYPad::releaseKeyboard()
+{
+    m_movementSource->release();
+    if (!m_keyboardActive)
+        return;
+    m_keyboardActive = false;
+    emit keyboardActiveChanged();
+}
+
+void VCXYPad::invalidateKeyboard()
+{
+    m_movementSource->release(false);
+    for (auto fader : m_fadersMap) fader->requestDelete();
+    m_fadersMap.clear();
+    m_outputArmed = false;
+    m_positionChanged = false;
+    if (m_keyboardActive)
+    {
+        m_keyboardActive = false;
+        emit keyboardActiveChanged();
+    }
+}
+
+int VCXYPad::recordKeyboardPosition(QString name)
+{
+    const QList<SceneValue> values = m_movementSource->values();
+    if (values.isEmpty())
+        return -1;
+    TardisGroup undoGroup;
+    Scene *scene = new Scene(m_doc);
+    scene->setName(name.trimmed().isEmpty() ? tr("Live position") : name.trimmed().replace('/', '-'));
+    for (const SceneValue &value : values)
+        scene->setValue(value);
+    if (!m_doc->addFunction(scene))
+    {
+        delete scene;
+        return -1;
+    }
+    Tardis::instance()->enqueueAction(Tardis::FunctionCreate, scene->id(), QVariant(),
+        Tardis::instance()->actionToByteArray(Tardis::FunctionCreate, scene->id()));
+    const int preset = addFunctionPreset(scene->id());
+    m_doc->setModified();
+    return preset;
 }
 
 void VCXYPad::setupLookAndFeel(qreal pixelDensity, int page)
@@ -271,6 +425,8 @@ bool VCXYPad::copyFrom(const VCWidget *widget)
     setVerticalRange(XYPad->verticalRange());
     setFloorControl(XYPad->floorControl());
     setFloorPosition(XYPad->floorPosition());
+    m_keyboardKeys = XYPad->m_keyboardKeys;
+    setKeyboardSpeed(XYPad->keyboardSpeed());
 
     /* Copy object lists */
     m_fixtures = XYPad->m_fixtures;
@@ -364,6 +520,12 @@ QPointF VCXYPad::currentPosition() const
 
 void VCXYPad::setCurrentPosition(QPointF newCurrentPosition)
 {
+    if (m_keyboardActive) invalidateKeyboard();
+    if (m_doc->mode() == Doc::Operate)
+    {
+        if (!m_outputArmed) m_positionChanged = true;
+        m_outputArmed = true;
+    }
     if (m_currentPosition == newCurrentPosition)
         return;
 
@@ -398,6 +560,7 @@ QPointF VCXYPad::horizontalRange() const
 
 void VCXYPad::setHorizontalRange(QPointF newHorizontalRange)
 {
+    if (m_keyboardActive) invalidateKeyboard();
     if (m_horizontalRange == newHorizontalRange)
         return;
 
@@ -429,6 +592,7 @@ QPointF VCXYPad::verticalRange() const
 
 void VCXYPad::setVerticalRange(QPointF newVerticalRange)
 {
+    if (m_keyboardActive) invalidateKeyboard();
     if (m_verticalRange == newVerticalRange)
         return;
 
@@ -496,6 +660,12 @@ QVector3D VCXYPad::floorPosition() const
 
 void VCXYPad::setFloorPosition(QVector3D newFloorPosition)
 {
+    if (m_keyboardActive) invalidateKeyboard();
+    if (m_doc->mode() == Doc::Operate)
+    {
+        if (!m_outputArmed) m_positionChanged = true;
+        m_outputArmed = true;
+    }
     QRectF area = floorRangeArea();
 
     newFloorPosition = QVector3D(qBound(float(area.left()), newFloorPosition.x(), float(area.right())),
@@ -1814,6 +1984,8 @@ void VCXYPad::slotUniverseWritten(quint32 idx, const QByteArray &universeData)
 
 void VCXYPad::setDisabled(bool disable)
 {
+    if (disable)
+        invalidateKeyboard();
     // a disabled pad (e.g. inside a disabled frame) must not keep
     // transmitting the values held by its faders
     for (QSharedPointer<GenericFader> fader : m_fadersMap)
@@ -1832,6 +2004,9 @@ void VCXYPad::setDisabled(bool disable)
 void VCXYPad::writeDMX(MasterTimer *timer, QList<Universe *> universes)
 {
     Q_UNUSED(timer)
+
+    if (m_doc->mode() != Doc::Operate || !m_outputArmed)
+        return;
 
     if (isDisabled())
         return;
@@ -2338,6 +2513,21 @@ bool VCXYPad::loadXML(QXmlStreamReader &root)
 
     QXmlStreamAttributes attrs = root.attributes();
 
+    if (attrs.hasAttribute("KeyboardSpeed"))
+        setKeyboardSpeed(attrs.value("KeyboardSpeed").toDouble());
+    if (attrs.hasAttribute("KeyboardKeys"))
+    {
+        const QStringList keys = attrs.value("KeyboardKeys").toString().split(',');
+        if (keys.size() == 4)
+        {
+            QVariantList previous = m_keyboardKeys;
+            m_keyboardKeys = QVariantList{0, 0, 0, 0};
+            bool valid = true;
+            for (int i = 0; i < 4; ++i) valid = setKeyboardKey(i, keys[i].toInt()) && valid;
+            if (!valid) m_keyboardKeys = previous;
+        }
+    }
+
     /* Widget commons */
     loadXMLCommon(root);
 
@@ -2459,6 +2649,8 @@ bool VCXYPad::loadXML(QXmlStreamReader &root)
     setCurrentPosition(currPos);
     if (hasFloorPos)
         setFloorPosition(floorPos);
+    m_outputArmed = false;
+    m_positionChanged = false;
     emit presetsListChanged();
 
     return true;
@@ -2514,6 +2706,10 @@ bool VCXYPad::saveXML(QXmlStreamWriter *doc) const
 
     /* VC object entry */
     doc->writeStartElement(KXMLQLCVCXYPad);
+    doc->writeAttribute("KeyboardSpeed", QString::number(m_keyboardSpeed));
+    QStringList keys;
+    for (const QVariant &key : m_keyboardKeys) keys.append(QString::number(key.toInt()));
+    doc->writeAttribute("KeyboardKeys", keys.join(','));
 
     saveXMLCommon(doc);
 

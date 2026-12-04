@@ -64,6 +64,7 @@
 #include "tardis.h"
 #include "networkmanager.h"
 #include "stagewizard.h"
+#include "liveshowgenerator.h"
 
 #include "qlcfixturedefcache.h"
 #include "audioplugincache.h"
@@ -236,6 +237,7 @@ void App::startup()
     m_stageWizard = new StageWizard(m_doc, m_fixtureManager, m_functionManager,
                                     m_virtualConsole, m_contextManager, this);
     rootContext()->setContextProperty("stageWizard", m_stageWizard);
+    rootContext()->setContextProperty("liveShowGenerator", new LiveShowGenerator(m_doc, m_functionManager, m_virtualConsole, this));
 
     m_contextManager->registerContext(m_virtualConsole);
     m_contextManager->registerContext(m_simpleDesk);
@@ -446,6 +448,11 @@ void App::keyPressEvent(QKeyEvent *e)
     // focus, let it handle the key press first (e.g. Delete/Backspace to edit
     // text) instead of triggering global shortcuts like function/item deletion
     QQuickItem *focusItem = activeFocusItem();
+    if (focusItem && focusItem->property("movementKeyboardFocus").toBool())
+    {
+        QQuickView::keyPressEvent(e);
+        return;
+    }
     if (focusItem && (focusItem->flags() & QQuickItem::ItemAcceptsInputMethod))
     {
         QQuickView::keyPressEvent(e);
@@ -460,6 +467,11 @@ void App::keyPressEvent(QKeyEvent *e)
 
 void App::keyReleaseEvent(QKeyEvent *e)
 {
+    if (activeFocusItem() && activeFocusItem()->property("movementKeyboardFocus").toBool())
+    {
+        QQuickView::keyReleaseEvent(e);
+        return;
+    }
     if (m_contextManager)
         m_contextManager->handleKeyRelease(e);
 

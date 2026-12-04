@@ -24,6 +24,7 @@
 #include <cmath>
 #include <QList>
 #include <QFile>
+#include <QSet>
 
 #include "qlcfixturedef.h"
 #include "qlccapability.h"
@@ -32,6 +33,8 @@
 #include "mastertimer.h"
 #include "universe.h"
 #include "scene.h"
+#include "movementmath.h"
+#include "qlcfixturemode.h"
 #include "doc.h"
 #include "bus.h"
 
@@ -105,6 +108,9 @@ bool Scene::copyFrom(const Function* function)
     m_fixtureGroups = scene->m_fixtureGroups;
     m_palettes.clear();
     m_palettes = scene->m_palettes;
+    m_nearestPan = scene->m_nearestPan;
+    m_panLow = scene->m_panLow;
+    m_panHigh = scene->m_panHigh;
 
     return Function::copyFrom(function);
 }
@@ -430,6 +436,14 @@ bool Scene::saveXML(QXmlStreamWriter *doc) const
 
     /* Common attributes */
     saveXMLCommon(doc);
+    if (m_nearestPan)
+    {
+        doc->writeStartElement("MovementPolicy");
+        doc->writeAttribute("NearestPan", "1");
+        doc->writeAttribute("PanLow", QString::number(m_panLow));
+        doc->writeAttribute("PanHigh", QString::number(m_panHigh));
+        doc->writeEndElement();
+    }
 
     /* Tempo type */
     saveXMLTempoType(doc);
@@ -535,7 +549,13 @@ bool Scene::loadXML(QXmlStreamReader &root)
     /* Load scene contents */
     while (root.readNextStartElement())
     {
-        if (root.name() == KXMLQLCBus)
+        if (root.name() == QStringLiteral("MovementPolicy"))
+        {
+            setNearestPan(root.attributes().value("NearestPan") == QLatin1String("1"));
+            setPanLimits(root.attributes().value("PanLow").toDouble(), root.attributes().value("PanHigh").toDouble());
+            root.skipCurrentElement();
+        }
+        else if (root.name() == KXMLQLCBus)
         {
             m_legacyFadeBus = root.readElementText().toUInt();
         }
@@ -855,6 +875,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
     if (m_fadersMap.isEmpty())
     {
         uint fadeIn = overrideFadeInSpeed() == defaultSpeed() ? fadeInSpeed() : overrideFadeInSpeed();
+        QList<SceneValue> resolvedValues;
 
         foreach (quint32 paletteID, palettes())
         {
@@ -863,10 +884,10 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                 continue;
 
             foreach (SceneValue scv, palette->valuesFromFixtureGroups(doc(), fixtureGroups()))
-                processValue(timer, ua, fadeIn, scv);
+                resolvedValues.append(scv);
 
             foreach (SceneValue scv, palette->valuesFromFixtures(doc(), fixtures()))
-                processValue(timer, ua, fadeIn, scv);
+                resolvedValues.append(scv);
         }
 
         QMutexLocker locker(&m_valueListMutex);
@@ -874,8 +895,17 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
         while (it.hasNext() == true)
         {
             SceneValue scv(it.next().key());
-            processValue(timer, ua, fadeIn, scv);
+            resolvedValues.append(scv);
         }
+        // Explicit scene values override palette values for the same channel.
+        QMap<quint64, SceneValue> unique;
+        for (const SceneValue &value : resolvedValues)
+            unique.insert((quint64(value.fxi) << 32) | value.channel, value);
+        resolvedValues = unique.values();
+        if (m_nearestPan)
+            resolvePanTargets(resolvedValues, ua);
+        for (const SceneValue &value : resolvedValues)
+            processValue(timer, ua, fadeIn, value);
     }
 
     if (isPaused() == false)
@@ -883,6 +913,65 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
         incrementElapsed();
         if (timer->isBeat() && tempoType() == Beats)
             incrementElapsedBeats();
+    }
+}
+
+void Scene::resolvePanTargets(QList<SceneValue> &values, const QList<Universe *> &universes) const
+{
+    // Resolve once per complete coarse/fine pair before any fader is created.
+    QSet<quint64> resolved;
+    for (int i = 0; i < values.size(); ++i)
+    {
+        Fixture *fixture = doc()->fixture(values[i].fxi);
+        if (!fixture || !fixture->fixtureMode())
+            continue;
+        const QLCChannel *channel = fixture->channel(values[i].channel);
+        if (!channel || channel->group() != QLCChannel::Pan || channel->controlByte() != QLCChannel::MSB)
+            continue;
+        const double travel = fixture->fixtureMode()->physical().focusPanMax();
+        if (travel <= 360.0)
+            continue; // missing metadata must not be invented
+        const quint64 key = (quint64(fixture->id()) << 32) | values[i].channel;
+        if (resolved.contains(key))
+            continue;
+        resolved.insert(key);
+        int fineIndex = -1;
+        bool requiresFine = false;
+        // Fixture-mode mapping handles non-adjacent fine channels and heads.
+        for (int head = 0; head < fixture->heads(); ++head)
+        {
+            if (fixture->channelNumber(QLCChannel::Pan, QLCChannel::MSB, head) != values[i].channel)
+                continue;
+            const quint32 fine = fixture->channelNumber(QLCChannel::Pan, QLCChannel::LSB, head);
+            requiresFine = fine != QLCChannel::invalid();
+            if (requiresFine)
+                for (int j = 0; j < values.size(); ++j)
+                    if (values[j].fxi == fixture->id() && values[j].channel == fine)
+                        fineIndex = j;
+            break;
+        }
+        if (requiresFine && fineIndex < 0)
+            continue; // partial 16-bit scenes must preserve their original bytes
+        auto read = [&](quint32 ch) -> int
+        {
+            const quint32 address = fixture->channelAddress(ch);
+            if (address == QLCChannel::invalid() || (address >> 9) >= quint32(universes.size()) || !universes[address >> 9])
+                return -1;
+            return universes[address >> 9]->preGMValue(address & 511);
+        };
+        const int coarse = read(values[i].channel);
+        const int fine = fineIndex >= 0 ? read(values[fineIndex].channel) : 0;
+        if (coarse < 0 || fine < 0)
+            continue;
+        const double scale = fineIndex >= 0 ? 65535.0 : 255.0;
+        const int raw = fineIndex >= 0 ? values[i].value * 256 + values[fineIndex].value : values[i].value;
+        const int current = fineIndex >= 0 ? coarse * 256 + fine : coarse;
+        const double target = MovementMath::nearestPan(raw * travel / scale, current * travel / scale,
+                                                      m_panLow * travel, m_panHigh * travel);
+        const int output = int(std::round(MovementMath::clamp(target / travel, m_panLow, m_panHigh) * scale));
+        values[i].value = fineIndex >= 0 ? output >> 8 : output;
+        if (fineIndex >= 0)
+            values[fineIndex].value = output & 255;
     }
 }
 
