@@ -692,6 +692,7 @@ VCWidgetItem
             visible: !virtualConsole.editMode
             Button
             {
+                focusPolicy: Qt.NoFocus
                 text: xyPadObj && xyPadObj.keyboardActive ? qsTr("Keyboard: HOLD") : qsTr("Move with keys")
                 onClicked:
                 {
@@ -702,9 +703,10 @@ VCWidgetItem
                 ToolTip.text: qsTr("Hold arrow keys to move. Shift: fine. Escape: release to playback.")
                 ToolTip.visible: hovered
             }
-            Button { text: qsTr("Release"); onClicked: { stopKeyboard(); xyPadObj.releaseKeyboard() } }
+            Button { focusPolicy: Qt.NoFocus; text: qsTr("Release"); onClicked: { stopKeyboard(); xyPadObj.releaseKeyboard() } }
             Button
             {
+                focusPolicy: Qt.NoFocus
                 text: qsTr("Save position")
                 enabled: xyPadObj && xyPadObj.keyboardActive
                 onClicked: xyPadObj.recordKeyboardPosition(qsTr("Live position"))

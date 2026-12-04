@@ -1016,13 +1016,16 @@ int Tardis::processAction(TardisAction &action, bool undo)
             const bool create = (action.m_action == VCPageCreate) != undo;
             if (create)
             {
-                QXmlStreamReader reader(value->toByteArray());
+                QBuffer pageBuffer;
+                pageBuffer.setData(value->toByteArray());
+                pageBuffer.open(QIODevice::ReadOnly);
+                QXmlStreamReader reader(&pageBuffer);
                 if (!reader.readNextStartElement()) break;
                 const int index = reader.attributes().value("Index").toInt();
                 if (index < 0 || index > m_virtualConsole->pagesCount()) break;
                 m_virtualConsole->addPage(index);
                 VCPage *page = m_virtualConsole->page(index);
-                page->setID(action.m_objID);
+                page->VCWidget::setID(action.m_objID);
                 if (reader.readNextStartElement()) page->loadXML(reader);
             }
             else
