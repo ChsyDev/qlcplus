@@ -2,6 +2,8 @@
 #include <QtTest>
 #include "vctestenv.h"
 #include "vcxypad.h"
+#include "vcpage.h"
+#include "vcbutton.h"
 #include "scene.h"
 #include "genericfader.h"
 #include "universe.h"
@@ -44,7 +46,24 @@ private slots:
                            {"families", QStringList{"intensity"}}, {"bpm", 120}};
         QVERIFY(generator.preview(recipe));
         QVERIFY(env.doc()->functions().isEmpty()); // preview is isolated
-        QVERIFY(generator.apply(false));
+        const int pages = env.vc()->pagesCount();
+        QVERIFY(generator.apply(true));
+        QCOMPARE(env.vc()->pagesCount(), pages + 1);
+        VCPage *page = env.vc()->page(pages);
+        QCOMPARE(page->property("LiveRecipeId").toString(), QString("Test"));
+        const auto buttons = page->findChildren<VCButton *>();
+        QCOMPARE(buttons.size(), 4);
+        bool scopedStop = false;
+        for (VCButton *button : buttons)
+            if (button->actionType() == VCButton::StopRecipe)
+            {
+                scopedStop = true;
+                QCOMPARE(button->property("LiveRecipeId").toString(), QString("Test"));
+            }
+        QVERIFY(scopedStop);
+        const QByteArray pageSnapshot = Tardis::instance()->actionToByteArray(Tardis::VCPageCreate, page->id());
+        QVERIFY(pageSnapshot.contains("StopRecipe"));
+        QVERIFY(pageSnapshot.contains("LiveRecipeId"));
         const int count = env.doc()->functions().size();
         QCOMPARE(count, 3);
         Scene *manual = nullptr;
@@ -56,6 +75,9 @@ private slots:
         QVERIFY(generator.preview(recipe));
         QVERIFY(generator.apply(false));
         QCOMPARE(env.doc()->functions().size(), count);
+        QVERIFY(generator.preview(recipe));
+        QVERIFY(generator.apply(true));
+        QCOMPARE(env.vc()->pagesCount(), pages + 1);
         QCOMPARE(env.doc()->function(originalId)->name(), QString("Manually edited"));
         QVERIFY(generator.preview(recipe));
         fixture->setAddress(25);

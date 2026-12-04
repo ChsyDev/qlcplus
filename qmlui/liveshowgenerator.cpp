@@ -404,14 +404,21 @@ void LiveShowGenerator::buildConsole(const QList<Function *> &functions)
     // Existing control layouts are preserved, including their manual edits.
     for (int p = 0; p < m_console->pagesCount(); ++p)
         if (m_console->page(p)->property("LiveRecipeId").toString() == m_recipe.value("id").toString()) return;
+    struct RecordingScope
+    {
+        Tardis *history = Tardis::instance();
+        bool previous = history->setRecordingSuppressed(true);
+        ~RecordingScope() { history->setRecordingSuppressed(previous); }
+    };
+    VCPage *page = nullptr;
+    {
+    RecordingScope recordingScope;
     const int pageIndex = m_console->pagesCount();
     m_console->addPage(pageIndex);
-    VCPage *page = m_console->page(pageIndex);
+    page = m_console->page(pageIndex);
     if (!page) return;
     page->setCaption(title);
     page->setProperty("LiveRecipeId", m_recipe.value("id"));
-    const QByteArray pageData = Tardis::instance()->actionToByteArray(Tardis::VCPageCreate, page->id());
-    Tardis::instance()->enqueueAction(Tardis::VCPageCreate, page->id(), pageData, pageData);
     VCFrame *frame = qobject_cast<VCFrame *>(page->addWidget(nullptr, "Frame", QPoint(10, 10)));
     if (!frame) return;
     frame->setCaption(title);
@@ -487,4 +494,7 @@ void LiveShowGenerator::buildConsole(const QList<Function *> &functions)
         }
         break;
     }
+    } // record the fully configured page, including metadata and child widgets
+    const QByteArray pageData = Tardis::instance()->actionToByteArray(Tardis::VCPageCreate, page->id());
+    Tardis::instance()->enqueueAction(Tardis::VCPageCreate, page->id(), pageData, pageData);
 }

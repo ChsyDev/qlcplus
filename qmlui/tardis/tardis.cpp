@@ -114,7 +114,7 @@ Tardis *Tardis::instance()
 
 void Tardis::enqueueAction(int code, quint32 objID, QVariant oldVal, QVariant newVal)
 {
-    if (m_busy || m_doc->loadStatus() == Doc::Loading ||
+    if (m_recordingSuppressed || m_busy || m_doc->loadStatus() == Doc::Loading ||
         m_virtualConsole->loadStatus() == VirtualConsole::Loading)
         return;
 
