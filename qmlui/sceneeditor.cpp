@@ -1530,3 +1530,17 @@ void SceneEditor::cacheChannelValues()
     for (SceneValue &scv : m_scene->values())
         setCacheChannelValue(scv);
 }
+bool SceneEditor::nearestPan() const
+{
+    return m_scene && m_scene->nearestPan();
+}
+
+void SceneEditor::setNearestPan(bool enabled)
+{
+    if (!m_scene || m_scene->nearestPan() == enabled)
+        return;
+    m_scene->setNearestPan(enabled);
+    m_doc->setModified();
+    emit nearestPanChanged();
+}
+

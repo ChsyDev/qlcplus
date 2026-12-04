@@ -339,6 +339,9 @@ bool Function::saveXMLCommon(QXmlStreamWriter *doc) const
         doc->writeAttribute(KXMLQLCFunctionPath, path(true));
     if (blendMode() != Universe::NormalBlend)
         doc->writeAttribute(KXMLQLCFunctionBlendMode, Universe::blendModeToString(blendMode()));
+    for (const QString &key : {QString("LiveKey"), QString("LiveBaseline"), QString("LiveRecipe"), QString("LiveLocked")})
+        if (uiStateValue(key).isValid())
+            doc->writeAttribute(key, uiStateValue(key).toString());
 
     return true;
 }
@@ -957,6 +960,9 @@ bool Function::loader(QXmlStreamReader &root, Doc* doc)
     /* Set the ID before loading, so that a Function can detect
        references to itself (e.g. a Show containing itself) */
     function->setID(id);
+    for (const QString &key : {QString("LiveKey"), QString("LiveBaseline"), QString("LiveRecipe"), QString("LiveLocked")})
+        if (attrs.hasAttribute(key))
+            function->setUiStateValue(key, attrs.value(key).toString());
     if (function->loadXML(root) == true)
     {
         if (doc->addFunction(function, id) == true)

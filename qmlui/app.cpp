@@ -64,6 +64,7 @@
 #include "tardis.h"
 #include "networkmanager.h"
 #include "stagewizard.h"
+#include "liveshowgenerator.h"
 
 #include "qlcfixturedefcache.h"
 #include "audioplugincache.h"
@@ -236,6 +237,7 @@ void App::startup()
     m_stageWizard = new StageWizard(m_doc, m_fixtureManager, m_functionManager,
                                     m_virtualConsole, m_contextManager, this);
     rootContext()->setContextProperty("stageWizard", m_stageWizard);
+    rootContext()->setContextProperty("liveShowGenerator", new LiveShowGenerator(m_doc, m_functionManager, m_virtualConsole, this));
 
     m_contextManager->registerContext(m_virtualConsole);
     m_contextManager->registerContext(m_simpleDesk);

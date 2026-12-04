@@ -130,6 +130,14 @@ Rectangle
         Column
         {
             SplitView.fillWidth: true
+            CheckBox
+            {
+                text: qsTr("Nearest equivalent pan on recall (preserve tilt)")
+                checked: sceneEditor ? sceneEditor.nearestPan : false
+                onToggled: if (sceneEditor) sceneEditor.nearestPan = checked
+                ToolTip.text: qsTr("Uses verified pan travel. Exact recorded position remains the default.")
+                ToolTip.visible: hovered
+            }
 
             EditorTopBar
             {

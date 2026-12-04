@@ -19,6 +19,7 @@ set(QML_IMPORT_PATH ".")
 set(SRC_FILES
     ../plugins/interfaces/utils.h
     app.cpp app.h
+    liveshowgenerator.cpp liveshowgenerator.h
     audioeditor.cpp audioeditor.h
     chasereditor.cpp chasereditor.h
     collectioneditor.cpp collectioneditor.h
@@ -31,6 +32,7 @@ set(SRC_FILES
     fixtureeditor/channeledit.cpp fixtureeditor/channeledit.h
     fixtureeditor/editorview.cpp fixtureeditor/editorview.h
     fixtureeditor/fixtureeditor.cpp fixtureeditor/fixtureeditor.h
+    fixtureeditor/pdfimporter.cpp fixtureeditor/pdfimporter.h
     fixtureeditor/modeedit.cpp fixtureeditor/modeedit.h
     fixtureeditor/physicaledit.cpp fixtureeditor/physicaledit.h
     fixturegroupeditor.cpp fixturegroupeditor.h
@@ -78,6 +80,7 @@ set(SRC_FILES
     virtualconsole/vcsoloframe.cpp virtualconsole/vcsoloframe.h
     virtualconsole/vcwidget.cpp virtualconsole/vcwidget.h
     virtualconsole/vcxypad.cpp virtualconsole/vcxypad.h
+    virtualconsole/movementsource.cpp virtualconsole/movementsource.h
     virtualconsole/vcxypadpreset.cpp virtualconsole/vcxypadpreset.h
     virtualconsole/vcspeeddial.cpp virtualconsole/vcspeeddial.h
     virtualconsole/vcspeeddialpreset.cpp virtualconsole/vcspeeddialpreset.h
@@ -266,6 +269,12 @@ target_link_libraries(${module_name} PRIVATE
     qlcplusengine
     qlcpluswebaccess
 )
+
+find_package(Qt${QT_MAJOR_VERSION} QUIET COMPONENTS Pdf)
+if(TARGET Qt${QT_MAJOR_VERSION}::Pdf)
+    target_link_libraries(${module_name} PRIVATE Qt${QT_MAJOR_VERSION}::Pdf)
+    target_compile_definitions(${module_name} PRIVATE HAVE_QTPDF)
+endif()
 
 if(ANDROID)
     target_link_libraries(${module_name} PRIVATE

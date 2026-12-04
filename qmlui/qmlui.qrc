@@ -1,5 +1,7 @@
 <RCC>
   <qresource prefix="/">
+    <file alias="LiveShowGenerator.qml">qml/LiveShowGenerator.qml</file>
+    <file alias="PdfFixtureImport.qml">qml/fixtureeditor/PdfFixtureImport.qml</file>
     <file alias="qmldir">qml/qmldir</file>
 
     <!-- Common components -->

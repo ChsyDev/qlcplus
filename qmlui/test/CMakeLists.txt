@@ -32,6 +32,7 @@ add_library(qmluitestlib STATIC
     ${QMLUI_DIR}/virtualconsole/vcspeeddialpreset.cpp ${QMLUI_DIR}/virtualconsole/vcspeeddialpreset.h
     ${QMLUI_DIR}/virtualconsole/vcwidget.cpp ${QMLUI_DIR}/virtualconsole/vcwidget.h
     ${QMLUI_DIR}/virtualconsole/vcxypad.cpp ${QMLUI_DIR}/virtualconsole/vcxypad.h
+    ${QMLUI_DIR}/virtualconsole/movementsource.cpp ${QMLUI_DIR}/virtualconsole/movementsource.h
     ${QMLUI_DIR}/virtualconsole/vcxypadpreset.cpp ${QMLUI_DIR}/virtualconsole/vcxypadpreset.h
     ${QMLUI_DIR}/virtualconsole/virtualconsole.cpp ${QMLUI_DIR}/virtualconsole/virtualconsole.h
 )
@@ -57,6 +58,7 @@ target_link_libraries(qmluitestlib PUBLIC
 )
 
 add_subdirectory(vcanimation)
+add_subdirectory(liveprogramming)
 add_subdirectory(vcaudiotriggers)
 add_subdirectory(vcbutton)
 add_subdirectory(vcclock)

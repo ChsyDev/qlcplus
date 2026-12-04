@@ -615,7 +615,7 @@ Rectangle
         id: showWizardOverlay
         width: parent.width
         height: parent.height
-        source: parent.showWizardVisible ? "qrc:/ShowWizard.qml" : ""
+        source: parent.showWizardVisible ? "qrc:/LiveShowGenerator.qml" : ""
         z: 100
         onLoaded: if (item) { item.closeRequested.connect(function() { mainView.showWizardVisible = false }); item.open() }
     }

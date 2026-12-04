@@ -466,6 +466,7 @@ QByteArray Tardis::actionToByteArray(int code, quint32 objID, QVariant data)
         break;
         case FunctionCreate:
         case FunctionDelete:
+        case FunctionSetData:
         {
             Function *function = qobject_cast<Function *>(m_doc->function(objID));
             if (function)
@@ -611,6 +612,26 @@ bool Tardis::processBufferedAction(int action, quint32 objID, QVariant &value)
         case FixtureGroupSetData:
         {
             m_fixtureManager->restoreFixtureGroup(objID, xmlReader);
+        }
+        break;
+
+        case FunctionSetData:
+        {
+            Function *target = m_doc->function(objID);
+            if (!target || target->isRunning())
+                break;
+            Function *data = nullptr;
+            if (target->type() == Function::SceneType) data = new Scene(m_doc);
+            else if (target->type() == Function::EFXType) data = new EFX(m_doc);
+            else if (target->type() == Function::ChaserType) data = new Chaser(m_doc);
+            if (!data) break;
+            const auto attrs = xmlReader.attributes();
+            data->setName(attrs.value("Name").toString());
+            data->setPath(attrs.value("Path").toString());
+            for (const QString &key : {QString("LiveKey"), QString("LiveBaseline"), QString("LiveRecipe"), QString("LiveLocked")})
+                if (attrs.hasAttribute(key)) data->setUiStateValue(key, attrs.value(key).toString());
+            if (data->loadXML(xmlReader)) target->copyFrom(data);
+            delete data;
         }
         break;
         case PaletteCreate:
@@ -965,6 +986,9 @@ int Tardis::processAction(TardisAction &action, bool undo)
             processBufferedAction(undo ? FunctionCreate : FunctionDelete, action.m_objID, action.m_oldValue);
             return undo ? FunctionCreate : FunctionDelete;
 
+        case FunctionSetData:
+            processBufferedAction(FunctionSetData, action.m_objID, *value);
+            return FunctionSetData;
         case FunctionSetName:
         {
             auto member = std::mem_fn(&Function::setName);

@@ -33,6 +33,56 @@ VCWidgetItem
     property point horizRange: xyPadObj ? xyPadObj.horizontalRange : Qt.point(0, 255)
     property point vertRange: xyPadObj ? xyPadObj.verticalRange : Qt.point(0, 255)
     property var fixturePositions: xyPadObj ? xyPadObj.fixturePositions : []
+    property var movementKeys: ({})
+
+    function stopKeyboard()
+    {
+        movementKeys = ({})
+        if (xyPadObj) xyPadObj.holdKeyboard()
+    }
+    function sendKeyboard()
+    {
+        if (xyPadObj)
+            xyPadObj.keyboardInput((movementKeys[Qt.Key_Right] ? 1 : 0) - (movementKeys[Qt.Key_Left] ? 1 : 0),
+                                   (movementKeys[Qt.Key_Down] ? 1 : 0) - (movementKeys[Qt.Key_Up] ? 1 : 0),
+                                   !!movementKeys[Qt.Key_Shift])
+    }
+    Keys.onPressed: function(event)
+    {
+        if (!xyPadObj || !xyPadObj.keyboardActive || virtualConsole.editMode) return
+        if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down, Qt.Key_Shift].indexOf(event.key) >= 0)
+        {
+            if (!event.isAutoRepeat) { movementKeys[event.key] = true; sendKeyboard() }
+            event.accepted = true
+        }
+        else if (event.key === Qt.Key_Escape)
+        {
+            stopKeyboard()
+            xyPadObj.releaseKeyboard()
+            event.accepted = true
+        }
+    }
+    Keys.onReleased: function(event)
+    {
+        if (movementKeys[event.key])
+        {
+            if (!event.isAutoRepeat) { delete movementKeys[event.key]; sendKeyboard() }
+            event.accepted = true
+        }
+    }
+    onActiveFocusChanged: if (!activeFocus) stopKeyboard()
+    Connections
+    {
+        target: xyPadRoot.Window.window
+        function onActiveChanged() { xyPadRoot.stopKeyboard() }
+    }
+    Connections
+    {
+        target: virtualConsole
+        function onEditModeChanged() { xyPadRoot.stopKeyboard(); if (xyPadObj) xyPadObj.releaseKeyboard() }
+        function onSelectedPageChanged() { xyPadRoot.stopKeyboard(); if (xyPadObj) xyPadObj.releaseKeyboard() }
+    }
+    Component.onDestruction: if (xyPadObj) xyPadObj.releaseKeyboard()
 
     property bool floorControl: xyPadObj ? xyPadObj.floorControl : false
     property vector3d floorPosition: xyPadObj ? xyPadObj.floorPosition : Qt.vector3d(0, 0, 0)
@@ -623,6 +673,34 @@ VCWidgetItem
                             xyPadObj.applyPreset(modelData.id)
                     }
                 }
+            }
+        }
+
+        RowLayout
+        {
+            Layout.row: 4
+            Layout.column: 0
+            Layout.columnSpan: itemsLayout.columns
+            Layout.fillWidth: true
+            visible: !virtualConsole.editMode
+            Button
+            {
+                text: xyPadObj && xyPadObj.keyboardActive ? qsTr("Keyboard: HOLD") : qsTr("Move with keys")
+                onClicked:
+                {
+                    stopKeyboard()
+                    xyPadObj.activateKeyboard()
+                    xyPadRoot.forceActiveFocus()
+                }
+                ToolTip.text: qsTr("Hold arrow keys to move. Shift: fine. Escape: release to playback.")
+                ToolTip.visible: hovered
+            }
+            Button { text: qsTr("Release"); onClicked: { stopKeyboard(); xyPadObj.releaseKeyboard() } }
+            Button
+            {
+                text: qsTr("Save position")
+                enabled: xyPadObj && xyPadObj.keyboardActive
+                onClicked: xyPadObj.recordKeyboardPosition(qsTr("Live position"))
             }
         }
     }

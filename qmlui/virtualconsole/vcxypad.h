@@ -33,6 +33,7 @@
 class ListModel;
 class TreeModel;
 class EFX;
+class MovementSource;
 
 class VCXYPad : public VCWidget, public DMXSource
 {
@@ -58,6 +59,8 @@ class VCXYPad : public VCWidget, public DMXSource
     Q_PROPERTY(QString searchFilter READ searchFilter WRITE setSearchFilter NOTIFY searchFilterChanged)
     Q_PROPERTY(QVariantList presetsList READ presetsList NOTIFY presetsListChanged)
     Q_PROPERTY(int activePresetId READ activePresetId NOTIFY activePresetIdChanged)
+    Q_PROPERTY(bool keyboardActive READ keyboardActive NOTIFY keyboardActiveChanged)
+    Q_PROPERTY(qreal keyboardSpeed READ keyboardSpeed WRITE setKeyboardSpeed NOTIFY keyboardSpeedChanged)
 
     /*********************************************************************
      * Initialization
@@ -65,6 +68,24 @@ class VCXYPad : public VCWidget, public DMXSource
 public:
     explicit VCXYPad(Doc* doc = nullptr, QObject *parent = nullptr);
     virtual ~VCXYPad();
+
+    bool keyboardActive() const { return m_keyboardActive; }
+    qreal keyboardSpeed() const { return m_keyboardSpeed; }
+    void setKeyboardSpeed(qreal value);
+    Q_INVOKABLE void activateKeyboard();
+    Q_INVOKABLE void keyboardInput(int x, int y, bool fine);
+    Q_INVOKABLE void holdKeyboard();
+    Q_INVOKABLE void releaseKeyboard();
+    Q_INVOKABLE int recordKeyboardPosition(QString name);
+signals:
+    void keyboardActiveChanged();
+    void keyboardSpeedChanged();
+private:
+    MovementSource *m_movementSource;
+    bool m_keyboardActive = false;
+    qreal m_keyboardSpeed = 0.2;
+    static QPointer<VCXYPad> s_keyboardPad;
+public:
 
     /** @reimp */
     QString defaultCaption() const override;
