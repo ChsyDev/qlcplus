@@ -13,8 +13,9 @@ and diagonals are normalized. Releasing the direction holds the position.
 Only one pad owns keyboard movement at a time.
 
 **Save position** records a normal scene containing only pan/tilt channels and
-adds a pad preset. **Release**, Escape, hiding the pad, changing pages or losing
-keyboard focus ends manual ownership. Normal release uses a 300 ms return toward
+adds a pad preset. **Release**, Escape, hiding the pad or changing pages ends manual ownership.
+Losing keyboard/window focus stops held movement and keeps the manual hold.
+Normal release uses a 300 ms return toward
 the current underlying playback target. A coarse/fine pair spanning universes
 releases immediately. Fixture edits, disabling the pad and mode changes invalidate
 ownership immediately. Loading a pad does not arm output or restore held keys.
@@ -83,7 +84,7 @@ Build with the upstream Qt 6 dependencies and `-Dqmlui=ON`. Qt PDF development
 files enable PDF text/render support; without Qt PDF the importer reports that
 support is unavailable. OCR also needs a separately installed Tesseract executable.
 The dedicated GitHub Actions workflow builds `qlcplus5`, `liveprogramming_test`
-and the existing `vcxypad_test` on Ubuntu 24.04. Standalone movement mathematics
+and the existing `vcxypad_test` and `vcbutton_test` on Ubuntu 24.04. Standalone movement mathematics
 and populated QML smoke checks are under `tests/liveprogramming`.
 
 Remaining acceptance work includes a Windows installer with Qt PDF/OCR dependency
