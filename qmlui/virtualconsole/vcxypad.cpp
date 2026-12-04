@@ -119,6 +119,11 @@ VCXYPad::VCXYPad(Doc *doc, QObject *parent)
 {
     setType(VCWidget::XYPadWidget);
     m_movementSource = new MovementSource(m_doc);
+    connect(m_doc, &Doc::fixtureChanged, this, &VCXYPad::invalidateKeyboard);
+    connect(m_doc, &Doc::fixtureRemoved, this, &VCXYPad::invalidateKeyboard);
+    connect(m_doc, &Doc::fixtureGroupChanged, this, &VCXYPad::invalidateKeyboard);
+    connect(m_doc, &Doc::fixtureGroupRemoved, this, &VCXYPad::invalidateKeyboard);
+    connect(m_doc, &Doc::modeChanged, this, &VCXYPad::invalidateKeyboard);
 
     registerExternalControl(INPUT_PAN_ID, tr("Pan / Horizontal axis"), false);
     registerExternalControl(INPUT_PAN_FINE_ID, tr("Pan fine"), false);
@@ -176,6 +181,25 @@ void VCXYPad::setKeyboardSpeed(qreal value)
     m_keyboardSpeed = value;
     emit keyboardSpeedChanged();
     m_doc->setModified();
+}
+
+bool VCXYPad::setKeyboardKey(int index, int key)
+{
+    if (index < 0 || index >= 4 || key <= 0 || key == Qt::Key_Shift || key == Qt::Key_Control ||
+        key == Qt::Key_Alt || key == Qt::Key_Meta || key == Qt::Key_Escape || key == Qt::Key_unknown)
+        return false;
+    for (int i = 0; i < 4; ++i)
+        if (i != index && m_keyboardKeys[i].toInt() == key) return false;
+    holdKeyboard();
+    m_keyboardKeys[index] = key;
+    emit keyboardKeysChanged();
+    m_doc->setModified();
+    return true;
+}
+
+QString VCXYPad::keyboardKeyName(int index) const
+{
+    return index >= 0 && index < 4 ? QKeySequence(m_keyboardKeys[index].toInt()).toString(QKeySequence::NativeText) : QString();
 }
 
 void VCXYPad::activateKeyboard()
@@ -252,6 +276,16 @@ void VCXYPad::releaseKeyboard()
         return;
     m_keyboardActive = false;
     emit keyboardActiveChanged();
+}
+
+void VCXYPad::invalidateKeyboard()
+{
+    m_movementSource->release(false);
+    if (m_keyboardActive)
+    {
+        m_keyboardActive = false;
+        emit keyboardActiveChanged();
+    }
 }
 
 int VCXYPad::recordKeyboardPosition(QString name)
@@ -383,6 +417,8 @@ bool VCXYPad::copyFrom(const VCWidget *widget)
     setVerticalRange(XYPad->verticalRange());
     setFloorControl(XYPad->floorControl());
     setFloorPosition(XYPad->floorPosition());
+    m_keyboardKeys = XYPad->m_keyboardKeys;
+    setKeyboardSpeed(XYPad->keyboardSpeed());
 
     /* Copy object lists */
     m_fixtures = XYPad->m_fixtures;
@@ -2454,6 +2490,18 @@ bool VCXYPad::loadXML(QXmlStreamReader &root)
 
     if (attrs.hasAttribute("KeyboardSpeed"))
         setKeyboardSpeed(attrs.value("KeyboardSpeed").toDouble());
+    if (attrs.hasAttribute("KeyboardKeys"))
+    {
+        const QStringList keys = attrs.value("KeyboardKeys").toString().split(',');
+        if (keys.size() == 4)
+        {
+            QVariantList previous = m_keyboardKeys;
+            m_keyboardKeys = QVariantList{0, 0, 0, 0};
+            bool valid = true;
+            for (int i = 0; i < 4; ++i) valid = setKeyboardKey(i, keys[i].toInt()) && valid;
+            if (!valid) m_keyboardKeys = previous;
+        }
+    }
 
     /* Widget commons */
     loadXMLCommon(root);
@@ -2632,6 +2680,9 @@ bool VCXYPad::saveXML(QXmlStreamWriter *doc) const
     /* VC object entry */
     doc->writeStartElement(KXMLQLCVCXYPad);
     doc->writeAttribute("KeyboardSpeed", QString::number(m_keyboardSpeed));
+    QStringList keys;
+    for (const QVariant &key : m_keyboardKeys) keys.append(QString::number(key.toInt()));
+    doc->writeAttribute("KeyboardKeys", keys.join(','));
 
     saveXMLCommon(doc);
 

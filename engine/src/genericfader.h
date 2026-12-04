@@ -157,6 +157,18 @@ public:
       * Enabling fade out also resumes a paused fader */
     void setFadeOut(bool enable, uint fadeTime);
 
+    struct MovementReturn
+    {
+        int coarseAddress;
+        int fineAddress; // -1 for 8-bit
+        double start;
+        double low;
+        double high;
+    };
+    // Blend full axis values against the output of lower-priority faders.
+    // Byte addresses may be non-adjacent, but must belong to this universe.
+    void returnMovementToPlayback(const QVector<MovementReturn> &axes, uint milliseconds);
+
     /**
      * Set the blend mode to be applied in the write method
      *
@@ -191,6 +203,9 @@ private:
     Universe::BlendMode m_blendMode;
     bool m_monitoring;
     QHash<quint32, QSharedPointer<FadeChannel>> m_channelCache;
+    QVector<MovementReturn> m_returnAxes;
+    uint m_returnDuration = 0;
+    uint m_returnElapsed = 0;
 
     FadeChannel &channelFaderLocked(const Doc *doc, Universe *universe, quint32 fixtureID, quint32 channel);
 };

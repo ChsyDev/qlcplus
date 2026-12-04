@@ -31,7 +31,7 @@ public:
     void acquire(const QVector<Axis> &axes);
     void input(int x, int y, bool fine, double speed);
     void hold();
-    void release();
+    void release(bool smooth = true);
     QList<SceneValue> values() const;
     void writeDMX(MasterTimer *timer, QList<Universe *> universes) override;
 private:
@@ -39,10 +39,12 @@ private:
     mutable QMutex m_mutex;
     QVector<Axis> m_axes;
     QMap<quint32, QSharedPointer<GenericFader>> m_faders;
+    QList<QSharedPointer<GenericFader>> m_returningFaders;
     QElapsedTimer m_clock;
     bool m_acquire = false;
     bool m_active = false;
     bool m_release = false;
+    bool m_smoothRelease = true;
     int m_x = 0;
     int m_y = 0;
     bool m_fine = false;

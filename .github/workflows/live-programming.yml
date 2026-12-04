@@ -14,6 +14,9 @@ jobs:
       QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
+      - uses: hendrikmuhs/ccache-action@v1.2.23
+        with:
+          key: live-programming-linux
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -21,9 +24,9 @@ jobs:
       - name: Exercise movement mathematics
         run: g++ -std=c++17 -Wall -Wextra -Werror tests/liveprogramming/movementmath_test.cpp -o /tmp/movementmath_test && /tmp/movementmath_test
       - name: Configure QLC+ 5
-        run: cmake -S . -B build-live -G Ninja -Dqmlui=ON -DCMAKE_BUILD_TYPE=Debug
+        run: cmake -S . -B build-live -G Ninja -Dqmlui=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build native integration and regression tests
-        run: cmake --build build-live --parallel 2
+        run: cmake --build build-live --parallel 4 --target qlcplus5 liveprogramming_test vcxypad_test -- -k 0
       - name: Test importer and movement persistence
         run: ./build-live/qmlui/test/liveprogramming/liveprogramming_test
       - name: Existing XY pad regressions

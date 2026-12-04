@@ -24,6 +24,7 @@
 #include <cmath>
 #include <QList>
 #include <QFile>
+#include <QSet>
 
 #include "qlcfixturedef.h"
 #include "qlccapability.h"
@@ -548,7 +549,7 @@ bool Scene::loadXML(QXmlStreamReader &root)
     /* Load scene contents */
     while (root.readNextStartElement())
     {
-        if (root.name() == "MovementPolicy")
+        if (root.name() == QStringLiteral("MovementPolicy"))
         {
             setNearestPan(root.attributes().value("NearestPan") == QLatin1String("1"));
             setPanLimits(root.attributes().value("PanLow").toDouble(), root.attributes().value("PanHigh").toDouble());
@@ -896,6 +897,11 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             SceneValue scv(it.next().key());
             resolvedValues.append(scv);
         }
+        // Explicit scene values override palette values for the same channel.
+        QMap<quint64, SceneValue> unique;
+        for (const SceneValue &value : resolvedValues)
+            unique.insert((quint64(value.fxi) << 32) | value.channel, value);
+        resolvedValues = unique.values();
         if (m_nearestPan)
             resolvePanTargets(resolvedValues, ua);
         for (const SceneValue &value : resolvedValues)
@@ -931,7 +937,7 @@ void Scene::resolvePanTargets(QList<SceneValue> &values, const QList<Universe *>
         resolved.insert(key);
         int fineIndex = -1;
         // Fixture-mode mapping handles non-adjacent fine channels and heads.
-        for (quint32 head = 0; head < fixture->heads(); ++head)
+        for (int head = 0; head < fixture->heads(); ++head)
         {
             if (fixture->channelNumber(QLCChannel::Pan, QLCChannel::MSB, head) != values[i].channel)
                 continue;

@@ -18,6 +18,8 @@ MovementSource::~MovementSource()
     m_doc->masterTimer()->unregisterDMXSource(this);
     for (auto fader : m_faders)
         fader->requestDelete();
+    for (auto fader : m_returningFaders)
+        fader->requestDelete();
 }
 void MovementSource::acquire(const QVector<Axis> &axes)
 {
@@ -41,13 +43,14 @@ void MovementSource::hold()
     QMutexLocker locker(&m_mutex);
     m_x = m_y = 0;
 }
-void MovementSource::release()
+void MovementSource::release(bool smooth)
 {
     QMutexLocker locker(&m_mutex);
     m_x = m_y = 0;
     m_active = false;
     m_acquire = false;
     m_release = true;
+    m_smoothRelease = smooth;
 }
 QList<SceneValue> MovementSource::values() const
 {
@@ -76,8 +79,37 @@ void MovementSource::writeDMX(MasterTimer *timer, QList<Universe *> universes)
     }
     if (m_release)
     {
-        for (auto fader : m_faders)
-            fader->requestDelete();
+        for (auto fader : m_returningFaders) fader->requestDelete();
+        m_returningFaders.clear();
+        QMap<quint32, QVector<GenericFader::MovementReturn>> returns;
+        QSet<quint32> splitUniverses;
+        if (!m_active && m_smoothRelease && m_doc->mode() == Doc::Operate)
+        {
+            for (const Axis &axis : m_axes)
+            {
+                Fixture *fixture = m_doc->fixture(axis.fixture);
+                if (!fixture) continue;
+                const quint32 coarse = fixture->channelAddress(axis.coarse);
+                const quint32 fine = axis.fine == QLCChannel::invalid() ? QLCChannel::invalid() : fixture->channelAddress(axis.fine);
+                if (coarse == QLCChannel::invalid()) continue;
+                if (fine != QLCChannel::invalid() && (coarse >> 9) != (fine >> 9))
+                {
+                    splitUniverses.insert(coarse >> 9);
+                    splitUniverses.insert(fine >> 9);
+                    continue;
+                }
+                returns[coarse >> 9].append({int(coarse & 511), fine == QLCChannel::invalid() ? -1 : int(fine & 511), axis.value, axis.low, axis.high});
+            }
+        }
+        for (auto it = m_faders.cbegin(); it != m_faders.cend(); ++it)
+        {
+            if (returns.contains(it.key()) && !splitUniverses.contains(it.key()))
+            {
+                it.value()->returnMovementToPlayback(returns.value(it.key()), 300);
+                m_returningFaders.append(it.value());
+            }
+            else it.value()->requestDelete();
+        }
         m_faders.clear();
         m_release = false;
     }

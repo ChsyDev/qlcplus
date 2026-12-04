@@ -34,6 +34,8 @@ VCWidgetItem
     property point vertRange: xyPadObj ? xyPadObj.verticalRange : Qt.point(0, 255)
     property var fixturePositions: xyPadObj ? xyPadObj.fixturePositions : []
     property var movementKeys: ({})
+    property var configuredKeys: xyPadObj ? xyPadObj.keyboardKeys : [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down]
+    property bool movementKeyboardFocus: xyPadObj && xyPadObj.keyboardActive
 
     function stopKeyboard()
     {
@@ -43,14 +45,15 @@ VCWidgetItem
     function sendKeyboard()
     {
         if (xyPadObj)
-            xyPadObj.keyboardInput((movementKeys[Qt.Key_Right] ? 1 : 0) - (movementKeys[Qt.Key_Left] ? 1 : 0),
-                                   (movementKeys[Qt.Key_Down] ? 1 : 0) - (movementKeys[Qt.Key_Up] ? 1 : 0),
+            xyPadObj.keyboardInput((movementKeys[configuredKeys[1]] ? 1 : 0) - (movementKeys[configuredKeys[0]] ? 1 : 0),
+                                   (movementKeys[configuredKeys[3]] ? 1 : 0) - (movementKeys[configuredKeys[2]] ? 1 : 0),
                                    !!movementKeys[Qt.Key_Shift])
     }
     Keys.onPressed: function(event)
     {
         if (!xyPadObj || !xyPadObj.keyboardActive || virtualConsole.editMode) return
-        if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down, Qt.Key_Shift].indexOf(event.key) >= 0)
+        if ((event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0) return
+        if (configuredKeys.indexOf(event.key) >= 0 || event.key === Qt.Key_Shift)
         {
             if (!event.isAutoRepeat) { movementKeys[event.key] = true; sendKeyboard() }
             event.accepted = true

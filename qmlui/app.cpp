@@ -448,6 +448,11 @@ void App::keyPressEvent(QKeyEvent *e)
     // focus, let it handle the key press first (e.g. Delete/Backspace to edit
     // text) instead of triggering global shortcuts like function/item deletion
     QQuickItem *focusItem = activeFocusItem();
+    if (focusItem && focusItem->property("movementKeyboardFocus").toBool())
+    {
+        QQuickView::keyPressEvent(e);
+        return;
+    }
     if (focusItem && (focusItem->flags() & QQuickItem::ItemAcceptsInputMethod))
     {
         QQuickView::keyPressEvent(e);
@@ -462,6 +467,11 @@ void App::keyPressEvent(QKeyEvent *e)
 
 void App::keyReleaseEvent(QKeyEvent *e)
 {
+    if (activeFocusItem() && activeFocusItem()->property("movementKeyboardFocus").toBool())
+    {
+        QQuickView::keyReleaseEvent(e);
+        return;
+    }
     if (m_contextManager)
         m_contextManager->handleKeyRelease(e);
 
